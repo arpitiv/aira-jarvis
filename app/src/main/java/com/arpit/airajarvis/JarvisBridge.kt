@@ -18,10 +18,10 @@ class JarvisBridge(
     fun isJarvisApk(): Boolean = true
 
     @JavascriptInterface
-    fun getApkVersion(): String = "1.0.0"
+    fun getApkVersion(): String = "1.0.1"
 
     @JavascriptInterface
-    fun isGuardianActive(): Boolean = AiraGuardianService.isRunning
+    fun isGuardianActive(): Boolean = false
 
     @JavascriptInterface
     fun runCommand(commandText: String): Boolean {

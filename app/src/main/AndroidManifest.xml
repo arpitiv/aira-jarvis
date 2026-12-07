@@ -60,19 +60,6 @@
             </intent-filter>
         </service>
 
-        <service
-            android:name=".AiraGuardianService"
-            android:exported="false"
-            android:label="AIRA Anti-Reels Guardian"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/aira_guardian_config" />
-        </service>
-
         <receiver
             android:name=".AiraWidgetProvider"
             android:exported="true"
