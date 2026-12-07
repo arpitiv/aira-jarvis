@@ -51,7 +51,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         if (Regex("(volume|awaz|sound).*(down|kam|low|decrease)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("down"))
         if (Regex("(volume|awaz|sound).*(full|max|100)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("max"))
         if (Regex("(volume|awaz|sound).*(half|50)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("half"))
-        if (Regex("\b(mute|silent|chup)\b").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("mute"))
+        if (Regex("\\b(mute|silent|chup)\\b").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("mute"))
 
         // 4. BRIGHTNESS
         if (Regex("brightness.*(full|max|high|100|badha)").containsMatchIn(s)) return RouteResult(true, ctrl.setWindowBrightness(1.0f))
@@ -65,12 +65,12 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         if (Regex("(play music|gana chala|resume music)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("play"))
 
         // 6. ALARMS & TIMERS
-        val timerMatch = Regex("(\d{1,3})\s*(min|minute|minutes).*timer|timer.*(\d{1,3})\s*(min|minute)").find(s)
+        val timerMatch = Regex("(\\d{1,3})\\s*(min|minute|minutes).*timer|timer.*(\\d{1,3})\\s*(min|minute)").find(s)
         if (timerMatch != null) {
             val mins = (timerMatch.groupValues[1].ifEmpty { timerMatch.groupValues[3] }).toIntOrNull() ?: 25
             return RouteResult(true, ctrl.setTimer(mins))
         }
-        val alarmMatch = Regex("(\d{1,2})(?::(\d{2}))?\s*(am|pm|baje)?\s*(ka)?\s*alarm|alarm\s*(for|at)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?").find(s)
+        val alarmMatch = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|baje)?\\s*(ka)?\\s*alarm|alarm\\s*(for|at)?\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(s)
         if (alarmMatch != null) {
             var hr = (alarmMatch.groupValues[1].ifEmpty { alarmMatch.groupValues[6] }).toIntOrNull() ?: 6
             val min = (alarmMatch.groupValues[2].ifEmpty { alarmMatch.groupValues[7] }).toIntOrNull() ?: 0
@@ -85,7 +85,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         if (Regex("time kya|what time|kitne baje").containsMatchIn(s)) return RouteResult(true, ctrl.getCurrentTime())
 
         // 8. OFFLINE VOICE NOTES VAULT
-        val noteMatch = Regex("(?:yaad rakhna|note kar|remember that|save note)\s+(.+)").find(s)
+        val noteMatch = Regex("(?:yaad rakhna|note kar|remember that|save note)\\s+(.+)").find(s)
         if (noteMatch != null) {
             val note = noteMatch.groupValues[1].trim()
             PrivacyPrefs.saveOfflineNote(ctx, note)
@@ -98,7 +98,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         }
 
         // 9. OPEN ANY APP
-        val openMatch = Regex("(?:open|kholo|khol|launch)\s+([a-z0-9 ]{2,20})").find(s)
+        val openMatch = Regex("(?:open|kholo|khol|launch)\\s+([a-z0-9 ]{2,20})").find(s)
         if (openMatch != null) {
             val appName = openMatch.groupValues[1].replace("app", "").trim()
             if (appName.isNotEmpty()) return RouteResult(true, ctrl.openAppByName(appName))
