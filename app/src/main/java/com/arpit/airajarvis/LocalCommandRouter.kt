@@ -18,7 +18,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         }
         if (s.contains("ghost mode off") || s.contains("resume aira")) {
             PrivacyPrefs.setGhostMode(ctx, false, 0L)
-            return RouteResult(true, "✨ Welcome back! AIRA Jarvis Active")
+            return RouteResult(true, "✨ Welcome back! AIRA OS Active")
         }
         if (PrivacyPrefs.isGhostModeActive(ctx)) {
             return RouteResult(true, "⏸️ Ghost Mode is ON (Tap ⏸️ to resume)")

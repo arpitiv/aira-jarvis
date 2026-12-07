@@ -5,12 +5,12 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -21,6 +21,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -32,15 +33,15 @@ import kotlinx.coroutines.cancel
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private lateinit var jarvisBar: LinearLayout
-    private lateinit var btnGhost: TextView
     private lateinit var statusPill: TextView
     private lateinit var ctrl: DeviceController
     private lateinit var router: LocalCommandRouter
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var deskMode = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val uiHandler = Handler(Looper.getMainLooper())
+
+    // 3x Volume-Down Emergency Fake Call Rescue detector
+    private var volDownCount = 0
+    private var lastVolDownMs = 0L
 
     companion object {
         private const val AIRA_LIVE_URL = "https://aira-ai-9cd.pages.dev"
@@ -50,11 +51,11 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.parseColor("#010308")
+        window.navigationBarColor = Color.parseColor("#010308")
         setContentView(R.layout.activity_main)
 
         webView = findViewById(R.id.airaWebView)
-        jarvisBar = findViewById(R.id.jarvisBar)
-        btnGhost = findViewById(R.id.btnGhostMode)
         statusPill = findViewById(R.id.jarvisStatusPill)
 
         ctrl = DeviceController(this, window)
@@ -62,56 +63,63 @@ class MainActivity : AppCompatActivity() {
 
         requestBasicPermissions()
         setupWebView()
-        syncGhostUi()
+        setupBackNavigation()
+        handleWidgetAction(intent)
+    }
 
-        findViewById<TextView>(R.id.btnJarvisMic).setOnClickListener {
-            if (PrivacyPrefs.isGhostModeActive(this)) {
-                showGhostDialog()
-            } else {
-                startInstantOfflineMic()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleWidgetAction(intent)
+    }
+
+    private fun handleWidgetAction(intent: Intent?) {
+        val act = intent?.getStringExtra("aira_action") ?: return
+        uiHandler.postDelayed({
+            if (act == "speak") {
+                webView.evaluateJavascript("document.getElementById('sfHoloBtn')?.click();", null)
+            } else if (act == "meet3d") {
+                webView.evaluateJavascript("document.getElementById('sfNodeMeet')?.click();", null)
             }
-        }
-        btnGhost.setOnClickListener { showGhostDialog() }
-        findViewById<TextView>(R.id.btnDeskMode).setOnClickListener { toggleDeskMode() }
-        findViewById<TextView>(R.id.btnPrivacyCenter).setOnClickListener { showPrivacyControlCenter() }
-
-        // Long-press status pill or tap hidden corner in Desk Mode brings bar back
-        statusPill.setOnClickListener { if (deskMode) toggleDeskMode() }
+        }, 900L)
     }
 
-    private fun toggleDeskMode() {
-        deskMode = !deskMode
-        jarvisBar.visibility = if (deskMode) View.GONE else View.VISIBLE
-        showStatus(if (deskMode) "🕯️ Desk Mode ON (Tap this pill to show controls)" else "✨ Controls visible")
-    }
-
-    private fun syncGhostUi() {
-        val paused = PrivacyPrefs.isGhostModeActive(this)
-        btnGhost.text = if (paused) "▶️" else "⏸️"
-    }
-
-    private fun showGhostDialog() {
-        if (PrivacyPrefs.isGhostModeActive(this)) {
-            PrivacyPrefs.setGhostMode(this, false, 0L)
-            syncGhostUi()
-            showStatus("✨ Ghost Mode OFF — AIRA Jarvis Active")
-            return
-        }
-        val opts = arrayOf("⏸️ 1 Hour", "📚 3 Hours (Class / Exam)", "🔒 Until I Turn Back On")
-        AlertDialog.Builder(this)
-            .setTitle("⏸️ Master Ghost Mode (Pause Everywhere)")
-            .setItems(opts) { _, idx ->
-                val ms = when (idx) {
-                    0 -> 3600_000L
-                    1 -> 3 * 3600_000L
-                    else -> 0L
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    "(function(){var p=document.getElementById('sfPanelBg');if(p&&!p.classList.contains('hidden')){p.classList.add('hidden');return '1';}var s=document.getElementById('scrStage');if(s&&!s.classList.contains('hidden')){document.getElementById('backBtn')?.click();return '1';}return '0';})()"
+                ) { res ->
+                    if (res != "\"1\"") {
+                        moveTaskToBack(true)
+                    }
                 }
-                PrivacyPrefs.setGhostMode(this, true, ms)
-                syncGhostUi()
-                showStatus("⏸️ Ghost Mode ON — Alarms stay safe!")
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        })
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val now = System.currentTimeMillis()
+            if (now - lastVolDownMs < 700L) {
+                volDownCount++
+            } else {
+                volDownCount = 1
+            }
+            lastVolDownMs = now
+            if (volDownCount >= 3) {
+                volDownCount = 0
+                launchFakeCall("Mom")
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun launchFakeCall(caller: String) {
+        val i = Intent(this, FakeCallActivity::class.java).apply {
+            putExtra("caller", caller)
+        }
+        startActivity(i)
     }
 
     private fun requestBasicPermissions() {
@@ -132,9 +140,27 @@ class MainActivity : AppCompatActivity() {
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.allowFileAccess = false
 
-        webView.addJavascriptInterface(JarvisBridge(router, scope) { msg ->
-            showStatus(msg)
-        }, "AiraJarvis")
+        webView.addJavascriptInterface(
+            JarvisBridge(
+                router = router,
+                scope = scope,
+                onStatus = { msg -> showStatus(msg) },
+                onFakeCall = { caller -> launchFakeCall(caller) },
+                onOpenPrivacy = { showPrivacyControlCenter() },
+                onOpenGuardian = {
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    } catch (_: Exception) {
+                        showStatus("Open Settings → Accessibility → AIRA Guardian")
+                    }
+                },
+                onGhostChanged = { on ->
+                    PrivacyPrefs.setGhostMode(this, on, 0L)
+                    AiraWidgetProvider.refreshAll(this)
+                }
+            ),
+            "AiraJarvis"
+        )
 
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
@@ -145,41 +171,6 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(AIRA_LIVE_URL)
     }
 
-    private fun startInstantOfflineMic() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            showStatus("Voice recognizer unavailable")
-            return
-        }
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(p: Bundle?) { showStatus("🎙️ Listening (<30ms Local)...") }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) { showStatus("Didn't catch that — tap ⚡ Jarvis again") }
-                override fun onResults(results: Bundle?) {
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-                    val res = router.tryHandle(spoken)
-                    if (res.handled) {
-                        showStatus(res.reply)
-                    } else {
-                        showStatus("Heard: \"$spoken\" (Try: Torch on, Study mode, Open YouTube)")
-                    }
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-        speechRecognizer?.startListening(intent)
-    }
-
     private fun showPrivacyControlCenter() {
         val items = listOf(
             "perm_torch" to "🔦 Torch / Flashlight Control",
@@ -187,8 +178,9 @@ class MainActivity : AppCompatActivity() {
             "perm_brightness" to "☀️ Screen Brightness Control",
             "perm_media" to "🎵 Background Music Control",
             "perm_alarm" to "⏰ Alarms & Study Timers",
-            "perm_dnd" to "🔕 Do Not Disturb (Study Mode)",
-            "perm_apps" to "🚀 Instant App Launcher"
+            "perm_dnd" to "🔕 Do Not Disturb (Deep Focus)",
+            "perm_apps" to "🚀 Instant App Launcher",
+            "guard_strict" to "⛨ Strict Anti-Reels Monk Lock"
         )
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -205,8 +197,7 @@ class MainActivity : AppCompatActivity() {
         val testBtn = Button(this).apply {
             text = "✈️ Test Offline Proof (Battery + Time)"
             setOnClickListener {
-                val res = "${ctrl.getBatteryStatus()} · ${ctrl.getCurrentTime()} (100% Local!)"
-                showStatus(res)
+                showStatus("${ctrl.getBatteryStatus()} · ${ctrl.getCurrentTime()} (100% Local)")
             }
         }
         container.addView(testBtn)
@@ -214,8 +205,8 @@ class MainActivity : AppCompatActivity() {
         for ((key, label) in items) {
             val sw = Switch(this).apply {
                 text = label
-                isChecked = PrivacyPrefs.isEnabled(this@MainActivity, key, true)
-                setPadding(0, 14, 0, 14)
+                isChecked = PrivacyPrefs.isEnabled(this@MainActivity, key, key != "guard_strict")
+                setPadding(0, 12, 0, 12)
                 setOnCheckedChangeListener { _, checked ->
                     PrivacyPrefs.setEnabled(this@MainActivity, key, checked)
                 }
@@ -224,7 +215,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("🛡️ Aira Privacy & Control Center")
+            .setTitle("🛡️ AIRA Privacy & Control Center")
             .setView(container)
             .setPositiveButton("Done", null)
             .show()
@@ -234,25 +225,23 @@ class MainActivity : AppCompatActivity() {
         statusPill.text = msg
         statusPill.visibility = View.VISIBLE
         uiHandler.removeCallbacksAndMessages(null)
-        uiHandler.postDelayed({ statusPill.visibility = View.GONE }, 3400)
+        uiHandler.postDelayed({ statusPill.visibility = View.GONE }, 2800)
     }
 
     override fun onPause() {
         super.onPause()
-        // Zero-Drain Rule: Pause 3D WebGL completely when screen turns off!
         webView.onPause()
         webView.pauseTimers()
     }
 
     override fun onResume() {
         super.onResume()
-        syncGhostUi()
+        AiraWidgetProvider.refreshAll(this)
         webView.onResume()
         webView.resumeTimers()
     }
 
     override fun onDestroy() {
-        speechRecognizer?.destroy()
         scope.cancel()
         webView.destroy()
         super.onDestroy()
