@@ -2,18 +2,21 @@ package com.arpit.airajarvis
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -39,7 +43,31 @@ class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val uiHandler = Handler(Looper.getMainLooper())
 
-    // 3x Volume-Down Emergency Fake Call Rescue detector
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = filePathCallback
+        filePathCallback = null
+        if (cb == null) return@registerForActivityResult
+        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+            cb.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val data = result.data!!
+        val uris = mutableListOf<Uri>()
+        val clip = data.clipData
+        if (clip != null && clip.itemCount > 0) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        } else {
+            data.data?.let { uris.add(it) }
+        }
+        cb.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
     private var volDownCount = 0
     private var lastVolDownMs = 0L
 
@@ -87,7 +115,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 webView.evaluateJavascript(
-                    "(function(){var p=document.getElementById('sfPanelBg');if(p&&!p.classList.contains('hidden')){p.classList.add('hidden');return '1';}var s=document.getElementById('scrStage');if(s&&!s.classList.contains('hidden')){document.getElementById('backBtn')?.click();return '1';}return '0';})()"
+                    "(function(){var o=document.getElementById('sfOnboardBg');if(o&&!o.classList.contains('hidden')){document.getElementById('obClose')?.click();document.getElementById('nkClose')?.click();return '1';}var p=document.getElementById('sfPanelBg');if(p&&!p.classList.contains('hidden')){p.classList.add('hidden');return '1';}var s=document.getElementById('scrStage');if(s&&!s.classList.contains('hidden')){document.getElementById('backBtn')?.click();return '1';}return '0';})()"
                 ) { res ->
                     if (res != "\"1\"") {
                         moveTaskToBack(true)
@@ -100,11 +128,7 @@ class MainActivity : AppCompatActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             val now = System.currentTimeMillis()
-            if (now - lastVolDownMs < 700L) {
-                volDownCount++
-            } else {
-                volDownCount = 1
-            }
+            if (now - lastVolDownMs < 700L) volDownCount++ else volDownCount = 1
             lastVolDownMs = now
             if (volDownCount >= 3) {
                 volDownCount = 0
@@ -120,6 +144,18 @@ class MainActivity : AppCompatActivity() {
             putExtra("caller", caller)
         }
         startActivity(i)
+    }
+
+    private fun openInExternalBrowser(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            showStatus("Could not open browser")
+        }
     }
 
     private fun requestBasicPermissions() {
@@ -138,22 +174,17 @@ class MainActivity : AppCompatActivity() {
         s.mediaPlaybackRequiresUserGesture = false
         s.databaseEnabled = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.allowFileAccess = false
+        s.allowFileAccess = true
 
         webView.addJavascriptInterface(
             JarvisBridge(
+                ctx = this,
                 router = router,
                 scope = scope,
                 onStatus = { msg -> showStatus(msg) },
                 onFakeCall = { caller -> launchFakeCall(caller) },
                 onOpenPrivacy = { showPrivacyControlCenter() },
-                onOpenGuardian = {
-                    try {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    } catch (_: Exception) {
-                        showStatus("Open Settings → Accessibility → AIRA Guardian")
-                    }
-                },
+                onOpenExternal = { url -> openInExternalBrowser(url) },
                 onGhostChanged = { on ->
                     PrivacyPrefs.setGhostMode(this, on, 0L)
                     AiraWidgetProvider.refreshAll(this)
@@ -162,10 +193,42 @@ class MainActivity : AppCompatActivity() {
             "AiraJarvis"
         )
 
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                val host = request.url?.host?.lowercase() ?: ""
+                if (host.contains("aira-ai") && host.endsWith("pages.dev")) {
+                    return false
+                }
+                openInExternalBrowser(url)
+                return true
+            }
+        }
+
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread { request.grant(request.resources) }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                return try {
+                    fileChooserLauncher.launch(Intent.createChooser(pick, "Select Photo(s)"))
+                    true
+                } catch (_: Exception) {
+                    filePathCallback = null
+                    false
+                }
             }
         }
         webView.loadUrl(AIRA_LIVE_URL)
@@ -179,8 +242,7 @@ class MainActivity : AppCompatActivity() {
             "perm_media" to "🎵 Background Music Control",
             "perm_alarm" to "⏰ Alarms & Study Timers",
             "perm_dnd" to "🔕 Do Not Disturb (Deep Focus)",
-            "perm_apps" to "🚀 Instant App Launcher",
-            "guard_strict" to "⛨ Strict Anti-Reels Monk Lock"
+            "perm_apps" to "🚀 Instant App Launcher"
         )
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -205,7 +267,7 @@ class MainActivity : AppCompatActivity() {
         for ((key, label) in items) {
             val sw = Switch(this).apply {
                 text = label
-                isChecked = PrivacyPrefs.isEnabled(this@MainActivity, key, key != "guard_strict")
+                isChecked = PrivacyPrefs.isEnabled(this@MainActivity, key, true)
                 setPadding(0, 12, 0, 12)
                 setOnCheckedChangeListener { _, checked ->
                     PrivacyPrefs.setEnabled(this@MainActivity, key, checked)

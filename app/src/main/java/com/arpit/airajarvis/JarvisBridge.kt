@@ -1,27 +1,45 @@
 package com.arpit.airajarvis
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.webkit.JavascriptInterface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class JarvisBridge(
+    private val ctx: Context,
     private val router: LocalCommandRouter,
     private val scope: CoroutineScope,
     private val onStatus: (String) -> Unit,
     private val onFakeCall: (String) -> Unit,
     private val onOpenPrivacy: () -> Unit,
-    private val onOpenGuardian: () -> Unit,
+    private val onOpenExternal: (String) -> Unit,
     private val onGhostChanged: (Boolean) -> Unit
 ) {
     @JavascriptInterface
     fun isJarvisApk(): Boolean = true
 
     @JavascriptInterface
-    fun getApkVersion(): String = "1.0.1"
+    fun getApkVersion(): String = "1.0.2"
 
     @JavascriptInterface
     fun isGuardianActive(): Boolean = false
+
+    @JavascriptInterface
+    fun getClipboardText(): String {
+        return try {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String) {
+        scope.launch(Dispatchers.Main) { onOpenExternal(url) }
+    }
 
     @JavascriptInterface
     fun runCommand(commandText: String): Boolean {
@@ -45,11 +63,6 @@ class JarvisBridge(
     @JavascriptInterface
     fun openPrivacyCenter() {
         scope.launch(Dispatchers.Main) { onOpenPrivacy() }
-    }
-
-    @JavascriptInterface
-    fun openGuardianSettings() {
-        scope.launch(Dispatchers.Main) { onOpenGuardian() }
     }
 
     @JavascriptInterface
