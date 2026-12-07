@@ -12,19 +12,37 @@ class JarvisBridge(
     private val router: LocalCommandRouter,
     private val scope: CoroutineScope,
     private val onStatus: (String) -> Unit,
+    private val onSpeak: (String) -> Unit,
+    private val onMuteBeep: () -> Unit,
     private val onFakeCall: (String) -> Unit,
     private val onOpenPrivacy: () -> Unit,
     private val onOpenExternal: (String) -> Unit,
+    private val onOpenWallpaper: () -> Unit,
     private val onGhostChanged: (Boolean) -> Unit
 ) {
     @JavascriptInterface
     fun isJarvisApk(): Boolean = true
 
     @JavascriptInterface
-    fun getApkVersion(): String = "1.0.2"
+    fun getApkVersion(): String = "1.1.0"
 
     @JavascriptInterface
     fun isGuardianActive(): Boolean = false
+
+    @JavascriptInterface
+    fun speak(text: String) {
+        scope.launch(Dispatchers.Main) { onSpeak(text) }
+    }
+
+    @JavascriptInterface
+    fun muteBeepBriefly() {
+        scope.launch(Dispatchers.Main) { onMuteBeep() }
+    }
+
+    @JavascriptInterface
+    fun openLiveWallpaper() {
+        scope.launch(Dispatchers.Main) { onOpenWallpaper() }
+    }
 
     @JavascriptInterface
     fun getClipboardText(): String {
@@ -50,7 +68,10 @@ class JarvisBridge(
         }
         val res = router.tryHandle(commandText)
         if (res.handled) {
-            scope.launch(Dispatchers.Main) { onStatus(res.reply) }
+            scope.launch(Dispatchers.Main) {
+                onStatus(res.reply)
+                onSpeak(res.reply)
+            }
         }
         return res.handled
     }

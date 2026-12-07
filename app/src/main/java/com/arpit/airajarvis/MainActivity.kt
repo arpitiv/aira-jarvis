@@ -4,13 +4,18 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.WallpaperManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.PermissionRequest
@@ -33,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -40,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusPill: TextView
     private lateinit var ctrl: DeviceController
     private lateinit var router: LocalCommandRouter
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -89,10 +97,58 @@ class MainActivity : AppCompatActivity() {
         ctrl = DeviceController(this, window)
         router = LocalCommandRouter(this, ctrl)
 
+        initNativeTts()
         requestBasicPermissions()
         setupWebView()
         setupBackNavigation()
         handleWidgetAction(intent)
+    }
+
+    private fun initNativeTts() {
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                tts?.language = Locale("en", "IN")
+                tts?.setSpeechRate(1.06f)
+            }
+        }
+    }
+
+    private fun speakNative(raw: String) {
+        if (!ttsReady) return
+        val clean = raw.replace(Regex("[^\\p{L}\\p{N}\\s.,!?%₹:-]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (clean.isEmpty()) return
+        try {
+            tts?.speak(clean.take(400), TextToSpeech.QUEUE_FLUSH, null, "aira_utt")
+        } catch (_: Exception) {}
+    }
+
+    private fun muteBeepBriefly() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
+            uiHandler.postDelayed({
+                try { am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+            }, 650L)
+        } catch (_: Exception) {}
+    }
+
+    private fun openLiveWallpaperPicker() {
+        try {
+            val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+                putExtra(
+                    WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                    ComponentName(this@MainActivity, AiraLiveWallpaperService::class.java)
+                )
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+            } catch (_: Exception) {
+                showStatus("Open Wallpapers → Live Wallpapers → AIRA")
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,10 +181,11 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+    // dispatchKeyEvent catches 3x Volume-Down reliably EVEN when WebView has focus!
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.repeatCount == 0) {
             val now = System.currentTimeMillis()
-            if (now - lastVolDownMs < 700L) volDownCount++ else volDownCount = 1
+            if (now - lastVolDownMs < 750L) volDownCount++ else volDownCount = 1
             lastVolDownMs = now
             if (volDownCount >= 3) {
                 volDownCount = 0
@@ -136,7 +193,7 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
         }
-        return super.onKeyDown(keyCode, event)
+        return super.dispatchKeyEvent(event)
     }
 
     private fun launchFakeCall(caller: String) {
@@ -182,9 +239,12 @@ class MainActivity : AppCompatActivity() {
                 router = router,
                 scope = scope,
                 onStatus = { msg -> showStatus(msg) },
+                onSpeak = { txt -> speakNative(txt) },
+                onMuteBeep = { muteBeepBriefly() },
                 onFakeCall = { caller -> launchFakeCall(caller) },
                 onOpenPrivacy = { showPrivacyControlCenter() },
                 onOpenExternal = { url -> openInExternalBrowser(url) },
+                onOpenWallpaper = { openLiveWallpaperPicker() },
                 onGhostChanged = { on ->
                     PrivacyPrefs.setGhostMode(this, on, 0L)
                     AiraWidgetProvider.refreshAll(this)
@@ -259,7 +319,9 @@ class MainActivity : AppCompatActivity() {
         val testBtn = Button(this).apply {
             text = "✈️ Test Offline Proof (Battery + Time)"
             setOnClickListener {
-                showStatus("${ctrl.getBatteryStatus()} · ${ctrl.getCurrentTime()} (100% Local)")
+                val msg = "${ctrl.getBatteryStatus()} · ${ctrl.getCurrentTime()} (100% Local)"
+                showStatus(msg)
+                speakNative(msg)
             }
         }
         container.addView(testBtn)
@@ -304,6 +366,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
         scope.cancel()
         webView.destroy()
         super.onDestroy()

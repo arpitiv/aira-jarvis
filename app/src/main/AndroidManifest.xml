@@ -12,6 +12,7 @@
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
 
     <queries>
         <intent>
@@ -23,8 +24,8 @@
     <application
         android:allowBackup="false"
         android:label="AIRA"
-        android:icon="@drawable/ic_aira_launcher"
-        android:roundIcon="@drawable/ic_aira_launcher"
+        android:icon="@mipmap/ic_aira_logo"
+        android:roundIcon="@mipmap/ic_aira_logo"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.AiraJarvis">
@@ -58,6 +59,19 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
+        </service>
+
+        <service
+            android:name=".AiraLiveWallpaperService"
+            android:exported="true"
+            android:label="AIRA 2050 Hologram"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/aira_wallpaper" />
         </service>
 
         <receiver

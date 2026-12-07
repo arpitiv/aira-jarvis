@@ -1,6 +1,8 @@
 package com.arpit.airajarvis
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import java.util.Locale
 
 class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceController) {
@@ -95,6 +97,19 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
             val notes = PrivacyPrefs.getOfflineNotes(ctx)
             val txt = if (notes.isEmpty()) "No offline notes yet" else "📝 Last note: ${notes.first()}"
             return RouteResult(true, txt)
+        }
+
+        // 8B. DIRECT VOICE-DIAL (100% Safe ACTION_DIAL)
+        val dialMatch = Regex("(?:call|dial|phone lagao)\\s+([+0-9][0-9\\s-]{5,15})").find(s)
+        if (dialMatch != null) {
+            val num = dialMatch.groupValues[1].replace(" ", "")
+            try {
+                val i = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num")).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                ctx.startActivity(i)
+                return RouteResult(true, "📞 Dialing $num")
+            } catch (_: Exception) {}
         }
 
         // 9. OPEN ANY APP
