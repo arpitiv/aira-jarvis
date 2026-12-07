@@ -1,0 +1,109 @@
+package com.arpit.airajarvis
+
+import android.content.Context
+import java.util.Locale
+
+class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceController) {
+
+    data class RouteResult(val handled: Boolean, val reply: String)
+
+    fun tryHandle(rawText: String): RouteResult {
+        val s = rawText.lowercase(Locale.ROOT).trim()
+        if (s.isEmpty()) return RouteResult(false, "")
+
+        // 0. GHOST MODE VOICE TOGGLE
+        if (s.contains("ghost mode on") || s.contains("pause everywhere") || s.contains("aira band")) {
+            PrivacyPrefs.setGhostMode(ctx, true, 0L)
+            return RouteResult(true, "⏸️ Ghost Mode ON — Aira paused everywhere")
+        }
+        if (s.contains("ghost mode off") || s.contains("resume aira")) {
+            PrivacyPrefs.setGhostMode(ctx, false, 0L)
+            return RouteResult(true, "✨ Welcome back! AIRA Jarvis Active")
+        }
+        if (PrivacyPrefs.isGhostModeActive(ctx)) {
+            return RouteResult(true, "⏸️ Ghost Mode is ON (Tap ⏸️ to resume)")
+        }
+
+        // 1. 1-WORD MULTI-ACTION MACROS (0.1s!)
+        if (s.contains("study mode") || s.contains("padhai mode")) {
+            ctrl.setWindowBrightness(0.55f)
+            val dnd = ctrl.setDnd(true)
+            ctrl.setTimer(25, "AIRA Study Pomodoro")
+            return RouteResult(true, "📚 Study Mode ON! ($dnd + 25m Timer + 55% Brightness)")
+        }
+        if (s.contains("sleep mode") || s.contains("sone ka mode")) {
+            ctrl.setWindowBrightness(0.08f)
+            ctrl.adjustVolume("mute")
+            ctrl.setDnd(true)
+            return RouteResult(true, "🌙 Sleep Mode ON! (Muted + 8% Brightness + DND)")
+        }
+
+        // 2. TORCH / FLASHLIGHT
+        if (Regex("(torch|flashlight|flash|light).*(on|jala|chalu|open)|(on|jala|chalu).*(torch|flashlight)").containsMatchIn(s)) {
+            return RouteResult(true, ctrl.setTorch(true))
+        }
+        if (Regex("(torch|flashlight|flash|light).*(off|band|bujha|close)|(off|band).*(torch|flashlight)").containsMatchIn(s)) {
+            return RouteResult(true, ctrl.setTorch(false))
+        }
+
+        // 3. VOLUME
+        if (Regex("(volume|awaz|sound).*(up|badha|zyada|high|increase)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("up"))
+        if (Regex("(volume|awaz|sound).*(down|kam|low|decrease)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("down"))
+        if (Regex("(volume|awaz|sound).*(full|max|100)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("max"))
+        if (Regex("(volume|awaz|sound).*(half|50)").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("half"))
+        if (Regex("\b(mute|silent|chup)\b").containsMatchIn(s)) return RouteResult(true, ctrl.adjustVolume("mute"))
+
+        // 4. BRIGHTNESS
+        if (Regex("brightness.*(full|max|high|100|badha)").containsMatchIn(s)) return RouteResult(true, ctrl.setWindowBrightness(1.0f))
+        if (Regex("brightness.*(low|kam|dim|min)").containsMatchIn(s)) return RouteResult(true, ctrl.setWindowBrightness(0.15f))
+        if (Regex("brightness.*(half|50|medium)").containsMatchIn(s)) return RouteResult(true, ctrl.setWindowBrightness(0.5f))
+
+        // 5. BACKGROUND MEDIA CONTROL
+        if (Regex("(next song|agla gana|next track|skip song)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("next"))
+        if (Regex("(previous song|pichla gana|prev track)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("prev"))
+        if (Regex("(pause music|gana rok|music band|stop music)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("pause"))
+        if (Regex("(play music|gana chala|resume music)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("play"))
+
+        // 6. ALARMS & TIMERS
+        val timerMatch = Regex("(\d{1,3})\s*(min|minute|minutes).*timer|timer.*(\d{1,3})\s*(min|minute)").find(s)
+        if (timerMatch != null) {
+            val mins = (timerMatch.groupValues[1].ifEmpty { timerMatch.groupValues[3] }).toIntOrNull() ?: 25
+            return RouteResult(true, ctrl.setTimer(mins))
+        }
+        val alarmMatch = Regex("(\d{1,2})(?::(\d{2}))?\s*(am|pm|baje)?\s*(ka)?\s*alarm|alarm\s*(for|at)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?").find(s)
+        if (alarmMatch != null) {
+            var hr = (alarmMatch.groupValues[1].ifEmpty { alarmMatch.groupValues[6] }).toIntOrNull() ?: 6
+            val min = (alarmMatch.groupValues[2].ifEmpty { alarmMatch.groupValues[7] }).toIntOrNull() ?: 0
+            val ap = alarmMatch.groupValues[3].ifEmpty { alarmMatch.groupValues[8] }
+            if (ap == "pm" && hr < 12) hr += 12
+            if (ap == "am" && hr == 12) hr = 0
+            return RouteResult(true, ctrl.setAlarm(hr, min))
+        }
+
+        // 7. BATTERY & TIME
+        if (Regex("battery|charge kitna").containsMatchIn(s)) return RouteResult(true, ctrl.getBatteryStatus())
+        if (Regex("time kya|what time|kitne baje").containsMatchIn(s)) return RouteResult(true, ctrl.getCurrentTime())
+
+        // 8. OFFLINE VOICE NOTES VAULT
+        val noteMatch = Regex("(?:yaad rakhna|note kar|remember that|save note)\s+(.+)").find(s)
+        if (noteMatch != null) {
+            val note = noteMatch.groupValues[1].trim()
+            PrivacyPrefs.saveOfflineNote(ctx, note)
+            return RouteResult(true, "📝 Saved offline: $note")
+        }
+        if (Regex("mere notes|show notes|kya yaad rakha").containsMatchIn(s)) {
+            val notes = PrivacyPrefs.getOfflineNotes(ctx)
+            val txt = if (notes.isEmpty()) "No offline notes yet" else "📝 Last note: ${notes.first()}"
+            return RouteResult(true, txt)
+        }
+
+        // 9. OPEN ANY APP
+        val openMatch = Regex("(?:open|kholo|khol|launch)\s+([a-z0-9 ]{2,20})").find(s)
+        if (openMatch != null) {
+            val appName = openMatch.groupValues[1].replace("app", "").trim()
+            if (appName.isNotEmpty()) return RouteResult(true, ctrl.openAppByName(appName))
+        }
+
+        return RouteResult(false, "")
+    }
+}
