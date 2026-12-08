@@ -18,7 +18,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.PermissionRequest
@@ -41,7 +40,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -69,8 +67,6 @@ class MainActivity : AppCompatActivity() {
             coreService = null
         }
     }
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -121,31 +117,12 @@ class MainActivity : AppCompatActivity() {
         router = LocalCommandRouter(this, ctrl)
 
         bindService(Intent(this, AiraCoreService::class.java), coreConn, Context.BIND_AUTO_CREATE)
-        initNativeTts()
         requestBasicPermissions()
         setupWebView()
         setupBackNavigation()
         handleWidgetAction(intent)
     }
 
-    private fun initNativeTts() {
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                tts?.language = Locale("en", "IN")
-                tts?.setSpeechRate(1.06f)
-            }
-        }
-    }
-
-    private fun speakNative(raw: String) {
-        if (!ttsReady) return
-        val clean = raw.replace(Regex("[^\\p{L}\\p{N}\\s.,!?%₹:-]"), " ").replace(Regex("\\s+"), " ").trim()
-        if (clean.isEmpty()) return
-        try {
-            tts?.speak(clean.take(400), TextToSpeech.QUEUE_FLUSH, null, "aira_utt")
-        } catch (_: Exception) {}
-    }
 
     private fun muteBeepBriefly() {
         try {
@@ -213,7 +190,7 @@ class MainActivity : AppCompatActivity() {
             lastVolDownMs = now
             if (volDownCount >= 3) {
                 volDownCount = 0
-                launchFakeCall("Mom")
+                startActivity(Intent(this, EmergencyRescueActivity::class.java))
                 return true
             }
         }
@@ -264,7 +241,7 @@ class MainActivity : AppCompatActivity() {
                 scope = scope,
                 coreProvider = { coreService },
                 onStatus = { msg -> showStatus(msg) },
-                onSpeak = { txt -> speakNative(txt) },
+                onSpeak = { _ -> coreService?.clipCache?.playOrHaptic("ho_gaya") },
                 onMuteBeep = { muteBeepBriefly() },
                 onFakeCall = { caller -> launchFakeCall(caller) },
                 onOpenPrivacy = { showPrivacyControlCenter() },
@@ -372,7 +349,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 val msg = "${ctrl.getBatteryStatus()} · ${ctrl.getCurrentTime()} (100% Local)"
                 showStatus(msg)
-                speakNative(msg)
             }
         }
         container.addView(testBtn)
@@ -418,8 +394,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (coreBound) { coreService?.setStateListener(null); try { unbindService(coreConn) } catch (_: Exception) {}; coreBound = false }
-        tts?.stop()
-        tts?.shutdown()
         scope.cancel()
         webView.destroy()
         super.onDestroy()

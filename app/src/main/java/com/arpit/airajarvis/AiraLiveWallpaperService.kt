@@ -62,7 +62,7 @@ class AiraLiveWallpaperService : WallpaperService() {
                 val w = c.width.toFloat()
                 val h = c.height.toFloat()
                 val cx = w * 0.5f
-                val cy = h * 0.45f
+                val cy = h * 0.56f
                 val r = min(w, h) * 0.27f
                 t += 0.032f
 

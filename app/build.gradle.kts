@@ -13,8 +13,24 @@ android {
         applicationId = "com.arpit.airajarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.0.0"
+        versionCode = 9
+        versionName = "2.1.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "mode"
+    productFlavors {
+        create("safe") {
+            dimension = "mode"
+            buildConfigField("boolean", "IS_POWER_BUILD", "false")
+        }
+        create("power") {
+            dimension = "mode"
+            buildConfigField("boolean", "IS_POWER_BUILD", "true")
+        }
     }
 
     signingConfigs {
@@ -64,4 +80,5 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("ai.picovoice:porcupine-android:3.0.2")
 }

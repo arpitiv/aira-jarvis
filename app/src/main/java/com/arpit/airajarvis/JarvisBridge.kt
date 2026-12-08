@@ -34,13 +34,24 @@ class JarvisBridge(
 
     @JavascriptInterface fun isJarvisApk(): Boolean = true
     @JavascriptInterface fun isNativeCoreV2(): Boolean = true
-    @JavascriptInterface fun getApkVersion(): String = "2.0.0"
+    @JavascriptInterface fun getApkVersion(): String = "2.1.0-" + (if (BuildConfig.IS_POWER_BUILD) "power" else "safe")
     @JavascriptInterface fun isGuardianActive(): Boolean = false
     @JavascriptInterface fun getLatencyMs(): Long = AiraCoreService.lastLatencyMs
     @JavascriptInterface fun isSafeMode(): Boolean = CrashGuard.isSafeMode(ctx)
     @JavascriptInterface fun getFeatureFlagsJson(): String = FeatureFlags.toJson(ctx)
     @JavascriptInterface fun setFeatureFlag(key: String, on: Boolean) { FeatureFlags.setEnabled(ctx, key, on) }
     @JavascriptInterface fun getRecentErrorsJson(): String = CrashGuard.getRecentErrorsJson(ctx)
+    @JavascriptInterface fun runSelfTestJson(): String = coreProvider()?.runSelfTestJson() ?: "{}"
+    @JavascriptInterface fun playAoedeAck(id: String): Boolean = coreProvider()?.clipCache?.playOrHaptic(id) ?: false
+    @JavascriptInterface fun saveTrustedContact(num: String) { scope.launch(Dispatchers.Main) { coreProvider()?.saveTrustedContact(num) } }
+    @JavascriptInterface fun savePorcupineKey(key: String) { scope.launch(Dispatchers.Main) { coreProvider()?.savePorcupineKey(key) } }
+    @JavascriptInterface fun testEmergencyRescue() {
+        scope.launch(Dispatchers.Main) {
+            ctx.startActivity(Intent(ctx, EmergencyRescueActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+        }
+    }
+    @JavascriptInterface fun runPilotSelfTest(): String = PilotBridge.runSelfTest(ctx)
+    @JavascriptInterface fun runPilotAction(action: String, arg: String): String = PilotBridge.runPilotAction(action, arg)
 
     @JavascriptInterface
     fun syncNativeKey(key: String, nick: String) {

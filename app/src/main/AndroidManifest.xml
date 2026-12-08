@@ -59,6 +59,25 @@
         </activity>
 
         <activity
+            android:name=".EmergencyRescueActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".AiraSosTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_aira_tile"
+            android:label="AIRA SOS"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <activity
             android:name=".FakeCallActivity"
             android:exported="false"
             android:excludeFromRecents="true"

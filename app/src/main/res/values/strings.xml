@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">AIRA</string>
     <string name="wall_desc">2050 AIRA Quantum Iris Living Hologram Wallpaper (0% CPU when screen off)</string>
+    <string name="pilot_desc">AIRA Phone Pilot (Power Build): voice phone control and background 3x Volume-Down Emergency Rescue. Banking, UPI, and password apps are hardcoded blocked.</string>
 </resources>

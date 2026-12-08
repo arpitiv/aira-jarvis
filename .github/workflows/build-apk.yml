@@ -1,4 +1,4 @@
-name: Build AIRA v2.0.0 FINAL
+name: Build AIRA v2.1.0 (Safe + Power)
 
 on:
   push:
@@ -18,15 +18,12 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Decode Permanent Release Keystore (if configured in Secrets)
+      - name: Decode Permanent Release Keystore (if set in Secrets)
         env:
           AIRA_KEYSTORE_B64: ${{ secrets.AIRA_KEYSTORE_B64 }}
         run: |
           if [ -n "$AIRA_KEYSTORE_B64" ]; then
             echo "$AIRA_KEYSTORE_B64" | base64 --decode > aira-release.jks
-            echo "Permanent release keystore decoded!"
-          else
-            echo "No release keystore secret found — falling back to debug signing."
           fi
 
       - name: Setup Gradle (Cached)
@@ -34,15 +31,21 @@ jobs:
         with:
           gradle-version: '8.6'
 
-      - name: Build AIRA v2.0.0 Release APK
+      - name: Build Both Safe and Power Release APKs
         env:
           AIRA_KEYSTORE_PASS: ${{ secrets.AIRA_KEYSTORE_PASS }}
           AIRA_KEY_ALIAS: ${{ secrets.AIRA_KEY_ALIAS }}
           AIRA_KEY_PASS: ${{ secrets.AIRA_KEY_PASS }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleSafeRelease assemblePowerRelease --no-daemon
 
-      - name: Upload Signed AIRA v2.0.0 APK
+      - name: Upload Play-Protect-Safe APK
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.0.0-FINAL-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: AIRA-v2.1.0-SAFE-APK
+          path: app/build/outputs/apk/safe/release/app-safe-release.apk
+
+      - name: Upload Full Phone Pilot Power APK (ADB / Store)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRA-v2.1.0-POWER-APK
+          path: app/build/outputs/apk/power/release/app-power-release.apk

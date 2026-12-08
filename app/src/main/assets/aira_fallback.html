@@ -625,6 +625,29 @@ body.scifi-os{background:#010308!important;color:#e2e8f0!important;overflow:hidd
 .sf-pw-node b{font-family:'Orbitron',sans-serif;font-size:8.5px;color:#67e8f9;display:block;margin-bottom:3px;letter-spacing:.8px}
 .sf-safe-banner{background:rgba(245,158,11,.16);border-left:2px solid #f59e0b;padding:5px 9px;margin:4px 12px 0;font-family:'JetBrains Mono',monospace;font-size:9px;color:#fde68a;display:none}
 
+
+/* ==================== v28.0 STABILIZATION PASS (P1 TOP BAR + MEET 3D + P2 3D WORLD) ==================== */
+.sf-status-dot-btn{
+  display:inline-flex!important;align-items:center;gap:6px;padding:4px 9px!important;
+  background:rgba(5,12,26,.82)!important;border:1px solid rgba(0,229,255,.28)!important;
+  border-radius:999px!important;font-family:'JetBrains Mono',monospace!important;font-size:8.5px!important;color:#cbd5e1!important;
+}
+.sf-sdot{width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 8px #f59e0b;flex-shrink:0}
+.sf-sdot.green{background:#10b981;box-shadow:0 0 10px #10b981}
+.sf-sdot.amber{background:#f59e0b;box-shadow:0 0 10px #f59e0b}
+.sf-sdot.red{background:#ef4444;box-shadow:0 0 10px #ef4444}
+
+/* Prominent Glowing MEET AIRA 3D Button right under Iris */
+.sf-meet3d-cta{
+  width:auto!important;margin:0 auto!important;padding:8px 20px!important;
+  background:linear-gradient(135deg,rgba(124,77,255,.32),rgba(0,229,255,.24))!important;
+  border:1px solid rgba(168,85,247,.72)!important;color:#f5f3ff!important;
+  font-family:'Orbitron',sans-serif!important;font-size:10px!important;font-weight:900!important;letter-spacing:1.6px;
+  box-shadow:0 0 24px rgba(124,77,255,.35),inset 0 0 14px rgba(0,229,255,.18)!important;
+  clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+}
+.sf-meet3d-cta:active{transform:scale(.96)}
+
 </style>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-5T7TT3QFXB"></script>
@@ -664,10 +687,12 @@ body.scifi-os{background:#010308!important;color:#e2e8f0!important;overflow:hidd
         <span class="sf-logo">AIRA</span>
       </div>
       <div class="sf-top-r">
-        <button id="sfPlanBadge" class="sf-chip">₹0 PASS</button>
-        <button id="sfLatChip" class="sf-chip" title="Latency & Debug">0MS</button>
-        <button id="sfNodeMeet" class="sf-mini-btn m3d" title="Meet 3D Aira">✦</button>
-        <button id="sfBtnApiSetup" class="sf-mini-btn" title="Core Key & Settings">⚙</button>
+        <button id="sfLatChip" class="sf-status-dot-btn" title="Tap for Self-Test & Debug">
+          <span class="sf-sdot amber" id="sfSelfDot"></span>
+          <span id="sfSelfLbl">CHECK</span>
+        </button>
+        <button id="sfPlanBadge" class="sf-chip">PASS</button>
+        <button id="sfBtnApiSetup" class="sf-mini-btn" title="Settings & Core Key">⚙</button>
       </div>
     </div>
     <div id="sfSafeBanner" class="sf-safe-banner"></div>
@@ -697,6 +722,9 @@ body.scifi-os{background:#010308!important;color:#e2e8f0!important;overflow:hidd
       <input id="sfCmdIn" class="sf-cmd-in" placeholder="Directive…">
       <button id="sfCmdGo" class="sf-cmd-go" aria-label="Send">➤</button>
     </div>
+
+    <!-- Prominent Glowing MEET AIRA 3D CTA under Iris -->
+    <button id="sfNodeMeet" class="sf-meet3d-cta">✦ MEET AIRA 3D</button>
 
     <!-- Above-Dock Compact Flankers: Keyboard (left) & Pause/Ghost (right) -->
     <div class="sf-flank-row">
@@ -779,22 +807,30 @@ body.scifi-os{background:#010308!important;color:#e2e8f0!important;overflow:hidd
       <button id="wtTimeline" class="sf-wtab">TIMELINE</button>
     </div>
 
-    <!-- Tab 1: What If? Local Habit Simulator -->
+    <!-- Tab 1: Voice-First What If? Local Habit Simulator -->
     <div id="wPaneWhatIf" style="display:flex;flex-direction:column;gap:7px">
-      <div style="display:flex;gap:6px;align-items:center">
-        <input id="sfWhatIfIn" class="sf-in" placeholder="e.g. roz 1 ghanta reels kam / +45m study" style="flex:1!important;width:0!important">
-        <button id="sfWhatIfGo" class="sf-btn" style="width:auto!important;padding:9px 12px!important">SIMULATE</button>
+      <div style="display:flex;align-items:center;justify-content:center;gap:12px">
+        <button id="sfWorldKbdBtn" class="sf-ico-btn" title="Type scenario">⌨</button>
+        <button id="sfWorldMicBtn" class="sf-reactor-btn" style="width:48px!important;height:48px!important" title="Speak: Aira, simulate..."><span class="sf-eq"><i></i><i></i><i></i></span></button>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#67e8f9" id="sfWorldDataBadge">LEARNING · DAY 1/7</span>
+      </div>
+      <div id="sfWhatIfRow" style="display:none;gap:6px;align-items:center">
+        <input id="sfWhatIfIn" class="sf-in" placeholder="e.g. Aira, simulate: roz 1 ghanta reels kam" style="flex:1!important;width:0!important">
+        <button id="sfWhatIfGo" class="sf-btn" style="width:auto!important;padding:9px 12px!important">RUN</button>
       </div>
       <div id="sfWhatIfOut" class="sf-card" style="font-size:11px;line-height:1.5;color:#cbd5e1;margin-bottom:0">
-        Type any habit shift above to project 7-day &amp; 30-day Life Map growth using your real on-device averages.
+        Tap mic &amp; say: <b>"Aira, simulate: roz 1 ghanta reels kam"</b> — 3D world updates from your real on-device habits only.
       </div>
     </div>
 
-    <!-- Tab 2: Parallel World Multi-Agent Simulator (1 Single Gemini JSON Call!) -->
+    <!-- Tab 2: Voice-First 3D Parallel World Multi-Agent Simulator -->
     <div id="wPaneParallel" style="display:none;flex-direction:column;gap:7px">
-      <div style="font-family:'JetBrains Mono',monospace;font-size:8.5px;color:#fde68a">◈ Simulation of scenarios, not a prediction (1-call Multi-Agent JSON)</div>
-      <div style="display:flex;gap:6px;align-items:center">
-        <input id="sfPwIn" class="sf-in" placeholder="Scenario A vs B (e.g. Night study vs Morning 5 AM)" style="flex:1!important;width:0!important">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:8px;color:#fde68a">Simulation of scenarios, not a prediction</span>
+        <button id="sfPwKbdBtn" class="sf-chip">⌨ TYPE</button>
+      </div>
+      <div id="sfPwInputRow" style="display:flex;gap:6px;align-items:center">
+        <input id="sfPwIn" class="sf-in" placeholder="Scenario (e.g. JEE 2028 backlog strategy)" style="flex:1!important;width:0!important">
         <button id="sfPwRun" class="sf-btn" style="width:auto!important;padding:9px 11px!important">RUN</button>
       </div>
       <div id="sfPwNodes" class="sf-pw-grid"></div>
@@ -3992,7 +4028,8 @@ let sfHoloActive = false;
 
     // 1. Deep Atmospheric Quantum Nebula Halo
     const neb = ctx.createRadialGradient(cx, cy, R * 0.06, cx, cy, R * 1.95);
-    neb.addColorStop(0, `rgba(0,240,255,${0.26 + energy * 0.24})`);
+    const isSpk = (window._nativeState === "speaking") || (typeof isAiraSpeaking === "function" && isAiraSpeaking());
+    neb.addColorStop(0, isSpk ? `rgba(124,77,255,${0.32 + energy * 0.26})` : `rgba(0,240,255,${0.26 + energy * 0.24})`);
     neb.addColorStop(0.32, `rgba(56,189,248,${0.12 + energy * 0.12})`);
     neb.addColorStop(0.65, `rgba(124,58,237,${0.08 + energy * 0.09})`);
     neb.addColorStop(1, "rgba(0,0,0,0)");
@@ -4129,30 +4166,14 @@ let sfHoloActive = false;
 })();
 
 function sfSpeakOffline(txt) {
-  const clean = String(txt || "").replace(/[*#_`<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 420);
+  const clean = String(txt || "").replace(/[*#_`<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 320);
   if (!clean) return;
   try {
-    if (window.AiraJarvis && typeof window.AiraJarvis.speak === "function") {
-      sfHoloActive = true;
-      window.AiraJarvis.speak(clean);
-      clearTimeout(sfSpeakOffline._t);
-      sfSpeakOffline._t = setTimeout(() => { sfHoloActive = false; window.refreshScifiHud(); }, Math.min(12000, Math.max(2200, clean.length * 65)));
-      return;
+    // Only use cached Aoede clip or active Live Aoede session — NEVER robotic system TTS!
+    if (window.AiraJarvis && typeof window.AiraJarvis.playAoedeAck === "function") {
+      window.AiraJarvis.playAoedeAck("ho_gaya");
     }
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(clean);
-    u.lang = "en-IN";
-    u.rate = 1.02;
-    u.pitch = 1.16;
-    const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-    const sweet = vs.find((v) => /en-IN/i.test(v.lang) && /female|heera|neerja|google|india/i.test(v.name))
-               || vs.find((v) => /en-IN/i.test(v.lang))
-               || vs.find((v) => /female|samantha|victoria|google uk english female/i.test(v.name));
-    if (sweet) u.voice = sweet;
-    u.onstart = () => { sfHoloActive = true; if ($("sfSubStatus")) $("sfSubStatus").textContent = "VOICE CORE · SPEAKING"; };
-    u.onend = () => { sfHoloActive = false; window.refreshScifiHud(); };
-    window.speechSynthesis.speak(u);
+    if (navigator.vibrate) navigator.vibrate(14);
   } catch {}
 }
 
@@ -5262,7 +5283,20 @@ if ($("sfNodeGuardian")) {
         <button id="sfSysPermBtn" class="sf-btn sec">⚙ ANDROID PERMS</button>
         <button id="sfSysBatBtn" class="sf-btn sec">🔋 BATTERY WHITELIST</button>
       </div>
-      <button id="sfSysAssistBtn" class="sf-btn sec" style="margin-top:6px">🎙️ SET AS DEFAULT ASSISTANT</button>` : "";
+      <button id="sfSysAssistBtn" class="sf-btn sec" style="margin-top:6px">🎙️ SET AS DEFAULT ASSISTANT</button>
+      <div style="margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)">
+        <div style="font-family:'JetBrains Mono',monospace;font-size:8.5px;color:#fda4af;margin-bottom:5px">🆘 EMERGENCY 3× VOL-DOWN (SAFE BUILD = FOREGROUND ONLY; BG NEEDS POWER BUILD)</div>
+        <div style="display:flex;gap:6px;margin-bottom:6px">
+          <input id="sfSosNum" class="sf-in" placeholder="Trusted Contact Phone (+91...)" value="${String(LS.get("sf_sos_num", "")).replace(/"/g, "&quot;")}" style="flex:1!important;width:0!important">
+          <button id="sfSosSave" class="sf-chip">SAVE</button>
+          <button id="sfSosTest" class="sf-chip" style="border-color:rgba(244,63,94,.6)!important;color:#fda4af!important">TEST SOS</button>
+        </div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:8.5px;color:#67e8f9;margin-bottom:5px">🎙️ PORCUPINE WAKE-WORD (FREE PICOVOICE KEY)</div>
+        <div style="display:flex;gap:6px">
+          <input id="sfPicoKey" class="sf-in" type="password" placeholder="Picovoice AccessKey (for Jarvis/Aira wake)" value="${String(LS.get("sf_pico_key", "")).replace(/"/g, "&quot;")}" style="flex:1!important;width:0!important">
+          <button id="sfPicoSave" class="sf-chip">SAVE</button>
+        </div>
+      </div>` : "";
 
     const bugHtml = sfIsFounder() ? `
       <div class="sf-card" style="border-color:rgba(245,158,11,.45)">
@@ -5305,6 +5339,21 @@ if ($("sfNodeGuardian")) {
     if ($("sfSysPermBtn")) $("sfSysPermBtn").onclick = () => { try { window.AiraJarvis.openAppSettings(); } catch {} };
     if ($("sfSysBatBtn")) $("sfSysBatBtn").onclick = () => { try { window.AiraJarvis.openBatteryWhitelist(); } catch {} };
     if ($("sfSysAssistBtn")) $("sfSysAssistBtn").onclick = () => { try { window.AiraJarvis.openAssistantSettings(); } catch {} };
+    if ($("sfSosSave")) $("sfSosSave").onclick = () => {
+      const n = $("sfSosNum").value.trim();
+      LS.set("sf_sos_num", n);
+      try { window.AiraJarvis.saveTrustedContact(n); } catch {}
+      toast("Trusted SOS contact saved!");
+    };
+    if ($("sfSosTest")) $("sfSosTest").onclick = () => {
+      try { window.AiraJarvis.testEmergencyRescue(); } catch { toast("Available in v2.1 APK"); }
+    };
+    if ($("sfPicoSave")) $("sfPicoSave").onclick = () => {
+      const k = $("sfPicoKey").value.trim();
+      LS.set("sf_pico_key", k);
+      try { window.AiraJarvis.savePorcupineKey(k); } catch {}
+      toast("Porcupine Wake-Word key saved!");
+    };
   };
 }
 
@@ -5371,7 +5420,7 @@ setTimeout(() => {
 
 
 // ==================== v27.0 FINAL: 1.8s BOOT, GESTURES, 60FPS LIFE MAP, PARALLEL WORLD & DEBUG ====================
-const UI_VERSION_LABEL = "UI v27.0";
+const UI_VERSION_LABEL = "UI v28.0";
 
 // 1.8s Animated Logo Boot Splash
 setTimeout(() => {
@@ -5433,107 +5482,169 @@ window.__airaNativeState = function(state, amp, caption, latMs, uiTrigger) {
   wrap.addEventListener("pointercancel", () => clearTimeout(pressTm));
 })();
 
-// 60FPS HOLOGRAPHIC LIFE MAP CANVAS (Pauses 0% GPU when hidden or screen off!)
-let sfWorldState = { study: 0.55, sleep: 0.62, focus: 0.58, fog: 0.45, fitness: 0.48 };
+// REAL-TIME 3D THREE.JS HOLOGRAPHIC LIFE MAP + PARALLEL WORLD CAMERA GLIDE (0% GPU when hidden/screen off!)
+let sfWorldState = { study: 0.25, sleep: 0.25, focus: 0.25, fog: 0.25, fitness: 0.25 };
 let sfWorldTarget = { ...sfWorldState };
+let sfActiveAgentIdx = -1; // 0=Strategist, 1=Realist, 2=Habit Coach, 3=Risk Guard
 
-(function initLifeMapCanvas() {
+(function init3DLifeMap() {
   const cv = $("sfWorldCanvas");
   if (!cv) return;
-  const ctx = cv.getContext("2d");
-  let t = 0;
+  let rdr = null;
+  try {
+    rdr = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, powerPreference: "high-performance" });
+  } catch { return; }
+  rdr.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  rdr.setClearColor(0x050a14, 1);
+
+  const scn = new THREE.Scene();
+  scn.fog = new THREE.FogExp2(0x050a14, 0.085);
+  const cam = new THREE.PerspectiveCamera(44, 1.5, 0.1, 60);
+  cam.position.set(0, 3.6, 7.2);
+  const camLook = new THREE.Vector3(0, 0.6, 0);
+  const camTgtPos = new THREE.Vector3(0, 3.6, 7.2);
+  const camTgtLook = new THREE.Vector3(0, 0.6, 0);
+
+  // Dark holographic grid terrain
+  const grid = new THREE.GridHelper(16, 24, 0x00e5ff, 0x0f2544);
+  grid.position.y = 0;
+  scn.add(grid);
+
+  // 1. Study = Glowing Cyan 3D Prism Tower
+  const studyGeo = new THREE.CylinderGeometry(0.42, 0.58, 1.0, 6);
+  studyGeo.translate(0, 0.5, 0);
+  const studyMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, wireframe: false, transparent: true, opacity: 0.72 });
+  const studyTower = new THREE.Mesh(studyGeo, studyMat);
+  studyTower.position.set(-2.2, 0, -0.4);
+  const studyWire = new THREE.Mesh(studyGeo, new THREE.MeshBasicMaterial({ color: 0xa5f3fc, wireframe: true, transparent: true, opacity: 0.55 }));
+  studyTower.add(studyWire);
+  scn.add(studyTower);
+
+  // 2. Sleep = Starlight Dome
+  const sleepDome = new THREE.Mesh(
+    new THREE.SphereGeometry(1.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.28 })
+  );
+  sleepDome.position.set(0, 0, -2.6);
+  scn.add(sleepDome);
+
+  // 3. Focus = Luminous Emerald 3D Particle Garden
+  const fpCount = 180;
+  const fPos = new Float32Array(fpCount * 3);
+  for (let i = 0; i < fpCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rad = Math.random() * 1.15;
+    fPos[i * 3] = Math.cos(a) * rad;
+    fPos[i * 3 + 1] = 0.15 + Math.random() * 1.25;
+    fPos[i * 3 + 2] = Math.sin(a) * rad;
+  }
+  const fGeo = new THREE.BufferGeometry();
+  fGeo.setAttribute("position", new THREE.BufferAttribute(fPos, 3));
+  const focusGarden = new THREE.Points(fGeo, new THREE.PointsMaterial({ color: 0x10b981, size: 0.08, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending }));
+  focusGarden.position.set(0, 0, 0.4);
+  scn.add(focusGarden);
+
+  // 4. Distraction = Volumetric Crimson-Violet Fog Orb Cluster
+  const fogGroup = new THREE.Group();
+  fogGroup.position.set(2.3, 1.1, -0.8);
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.42 + i * 0.12, 1),
+      new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.22, wireframe: i % 2 === 0 })
+    );
+    m.position.set((i - 1.5) * 0.25, (i % 2) * 0.18, 0);
+    fogGroup.add(m);
+  }
+  scn.add(fogGroup);
+
+  // 5. Fitness = Rotating Violet Energy Ring
+  const fitnessRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.62, 0.06, 12, 42),
+    new THREE.MeshBasicMaterial({ color: 0x7c4dff, transparent: true, opacity: 0.85 })
+  );
+  fitnessRing.position.set(2.1, 0.9, 1.4);
+  scn.add(fitnessRing);
+
+  // Parallel World 4 Glowing Agent Nodes + Inter-Agent Light Stream Lines!
+  const agentCoords = [
+    new THREE.Vector3(-2.0, 2.3, 0.2), // Strategist (cyan)
+    new THREE.Vector3(-0.7, 2.5, -1.2), // Realist (amber)
+    new THREE.Vector3(0.8, 2.5, -1.2),  // Habit Coach (emerald)
+    new THREE.Vector3(2.0, 2.3, 0.2)    // Risk Guard (rose)
+  ];
+  const agentColors = [0x00e5ff, 0xf59e0b, 0x10b981, 0xf43f5e];
+  const agentOrbs = agentCoords.map((pt, i) => {
+    const orb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.22, 1),
+      new THREE.MeshBasicMaterial({ color: agentColors[i], wireframe: true })
+    );
+    orb.position.copy(pt);
+    scn.add(orb);
+    return orb;
+  });
+  const streamVerts = [];
+  for (let i = 0; i < 4; i++) {
+    for (let j = i + 1; j < 4; j++) {
+      streamVerts.push(agentCoords[i].x, agentCoords[i].y, agentCoords[i].z, agentCoords[j].x, agentCoords[j].y, agentCoords[j].z);
+    }
+  }
+  const streamGeo = new THREE.BufferGeometry();
+  streamGeo.setAttribute("position", new THREE.Float32BufferAttribute(streamVerts, 3));
+  const streamLines = new THREE.LineSegments(streamGeo, new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.35 }));
+  scn.add(streamLines);
 
   function resize() {
     const r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(r.width * dpr);
-    cv.height = Math.round(r.height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    rdr.setSize(r.width, r.height, false);
+    cam.aspect = r.width / Math.max(1, r.height);
+    cam.updateProjectionMatrix();
   }
   window.addEventListener("resize", resize);
 
+  let t = 0;
   function draw() {
     requestAnimationFrame(draw);
     const ov = $("sfWorldOverlay");
     if (!ov || ov.classList.contains("hidden") || document.hidden) return;
     const r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    if (Math.abs(cv.width - Math.round(r.width * Math.min(window.devicePixelRatio || 1, 2))) > 4) resize();
+    if (Math.abs(cv.width - Math.round(r.width * Math.min(window.devicePixelRatio || 1, 2))) > 6) resize();
 
-    const w = r.width, h = r.height;
-    t += 0.02;
-    for (const k of Object.keys(sfWorldState)) {
-      sfWorldState[k] += (sfWorldTarget[k] - sfWorldState[k]) * 0.06;
+    t += 0.018;
+    for (const k of Object.keys(sfWorldState)) sfWorldState[k] += (sfWorldTarget[k] - sfWorldState[k]) * 0.06;
+
+    studyTower.scale.y = 0.4 + sfWorldState.study * 2.6;
+    studyTower.rotation.y = t * 0.28;
+    sleepDome.scale.setScalar(0.6 + sfWorldState.sleep * 0.85);
+    focusGarden.rotation.y = t * 0.35;
+    focusGarden.scale.setScalar(0.55 + sfWorldState.focus * 0.85);
+    fogGroup.scale.setScalar(0.2 + sfWorldState.fog * 1.15);
+    fogGroup.rotation.y = -t * 0.4;
+    fitnessRing.rotation.x = t * 0.9;
+    fitnessRing.rotation.y = t * 0.6;
+    fitnessRing.scale.setScalar(0.55 + sfWorldState.fitness * 0.8);
+
+    // Camera glides smoothly to active speaking Parallel World agent or orbits gently!
+    if (sfActiveAgentIdx >= 0 && sfActiveAgentIdx < 4) {
+      const aPos = agentCoords[sfActiveAgentIdx];
+      camTgtPos.set(aPos.x * 1.35, aPos.y + 0.95, aPos.z + 3.4);
+      camTgtLook.copy(aPos);
+      streamLines.material.opacity = 0.68 + Math.sin(t * 7) * 0.25;
+    } else {
+      camTgtPos.set(Math.sin(t * 0.22) * 1.8, 3.6, 7.1);
+      camTgtLook.set(0, 0.85, 0);
+      streamLines.material.opacity = 0.22;
     }
+    cam.position.lerp(camTgtPos, 0.06);
+    camLook.lerp(camTgtLook, 0.07);
+    cam.lookAt(camLook);
 
-    ctx.clearRect(0, 0, w, h);
-    // 1. Sleep Sky (stars brightness = sleep score)
-    const skyG = ctx.createLinearGradient(0, 0, 0, h);
-    skyG.addColorStop(0, "#030712");
-    skyG.addColorStop(1, "#071226");
-    ctx.fillStyle = skyG;
-    ctx.fillRect(0, 0, w, h);
-
-    for (let i = 0; i < 28; i++) {
-      const sx = ((i * 73.1) % 1) * w;
-      const sy = ((i * 37.7) % 0.42) * h;
-      const al = (0.25 + 0.6 * sfWorldState.sleep) * (0.6 + 0.4 * Math.sin(t * 1.5 + i));
-      ctx.fillStyle = `rgba(186,230,253,${al})`;
-      ctx.beginPath(); ctx.arc(sx, sy, 1.3, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 2. Isometric Ground Grid
-    ctx.strokeStyle = "rgba(0,229,255,0.12)";
-    ctx.lineWidth = 1;
-    for (let y = h * 0.52; y < h; y += 22) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-
-    // 3. Study Tower (Left-Center glowing cyan spire)
-    const tx = w * 0.28, baseY = h * 0.84;
-    const th = 44 + sfWorldState.study * (h * 0.36);
-    const tg = ctx.createLinearGradient(tx, baseY - th, tx, baseY);
-    tg.addColorStop(0, "rgba(0,229,255,0.92)");
-    tg.addColorStop(1, "rgba(14,165,233,0.18)");
-    ctx.fillStyle = tg;
-    ctx.fillRect(tx - 18, baseY - th, 36, th);
-    ctx.strokeStyle = "#67e8f9";
-    ctx.strokeRect(tx - 18, baseY - th, 36, th);
-    ctx.fillStyle = "#e0f7ff"; ctx.font = "bold 9px 'JetBrains Mono',monospace"; ctx.textAlign = "center";
-    ctx.fillText(`STUDY ${Math.round(sfWorldState.study * 100)}%`, tx, baseY + 14);
-
-    // 4. Focus Garden (Center luminous emerald-cyan dome)
-    const fx = w * 0.54, fy = h * 0.78;
-    const fr = 22 + sfWorldState.focus * 34;
-    const fg = ctx.createRadialGradient(fx, fy, 4, fx, fy, fr);
-    fg.addColorStop(0, "rgba(110,231,183,0.9)");
-    fg.addColorStop(1, "rgba(16,185,129,0.06)");
-    ctx.fillStyle = fg;
-    ctx.beginPath(); ctx.arc(fx, fy, fr, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#6ee7b7";
-    ctx.fillText(`FOCUS ${Math.round(sfWorldState.focus * 100)}%`, fx, baseY + 14);
-
-    // 5. Fitness Core (Right-top violet-emerald pulse)
-    const ex = w * 0.78, ey = h * 0.68;
-    const er = 14 + sfWorldState.fitness * 22 + Math.sin(t * 2) * 2;
-    ctx.strokeStyle = "rgba(124,77,255,0.8)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "#c4b5fd";
-    ctx.fillText(`FITNESS ${Math.round(sfWorldState.fitness * 100)}%`, ex, ey + er + 14);
-
-    // 6. Distraction Fog (Drifting crimson-violet haze proportional to fog score)
-    if (sfWorldState.fog > 0.08) {
-      const fogX = w * 0.72 + Math.sin(t * 0.7) * 14;
-      const fogR = 26 + sfWorldState.fog * 58;
-      const fogg = ctx.createRadialGradient(fogX, h * 0.42, 4, fogX, h * 0.42, fogR);
-      fogg.addColorStop(0, `rgba(244,63,94,${0.48 * sfWorldState.fog})`);
-      fogg.addColorStop(1, "rgba(244,63,94,0)");
-      ctx.fillStyle = fogg;
-      ctx.beginPath(); ctx.arc(fogX, h * 0.42, fogR, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fda4af";
-      ctx.fillText(`FOG ${Math.round(sfWorldState.fog * 100)}%`, fogX, h * 0.42);
-    }
+    agentOrbs.forEach((orb, idx) => {
+      orb.rotation.y = t * (idx === sfActiveAgentIdx ? 2.4 : 0.7);
+      orb.scale.setScalar(idx === sfActiveAgentIdx ? 1.55 + Math.sin(t * 8) * 0.15 : 0.95);
+    });
+    rdr.render(scn, cam);
   }
   requestAnimationFrame(draw);
 })();
@@ -5685,6 +5796,103 @@ if ($("sfLatChip")) $("sfLatChip").onclick = () => {
   document.querySelectorAll(".sf-ff-chk").forEach((el) => {
     el.onchange = () => { try { window.AiraJarvis.setFeatureFlag(el.dataset.k, el.checked); toast("Flag updated!"); } catch {} };
   });
+};
+
+
+// ==================== v28.0 REAL SELF-TEST DOT + ZERO-FAKE WORLD + EMERGENCY TEST ====================
+function sfRunRealSelfTest() {
+  const dot = $("sfSelfDot"), lbl = $("sfSelfLbl");
+  if (!dot || !lbl) return;
+  let status = "amber", text = "CHECK", details = [];
+  const hasKey = Boolean((LS.get("api_key", "") || "").trim());
+  if (!hasKey) { status = "red"; text = "NO KEY"; details.push("❌ Gemini API Key missing"); }
+  else details.push("✓ Gemini API Key saved");
+
+  if (window.AiraJarvis && typeof window.AiraJarvis.runSelfTestJson === "function") {
+    try {
+      const r = JSON.parse(window.AiraJarvis.runSelfTestJson() || "{}");
+      status = r.status || status;
+      text = r.label || text;
+      if (Array.isArray(r.checks)) details = r.checks;
+    } catch {}
+  } else {
+    if (hasKey && navigator.onLine) { status = "green"; text = "WEB OK"; details.push("✓ Web Online"); }
+  }
+  window._lastSelfTest = details;
+  dot.className = "sf-sdot " + status;
+  lbl.textContent = text;
+}
+setTimeout(sfRunRealSelfTest, 600);
+setInterval(sfRunRealSelfTest, 12000);
+
+// Wire Voice-First World Keyboard Toggle & Mic
+if ($("sfWorldKbdBtn")) $("sfWorldKbdBtn").onclick = () => {
+  const r = $("sfWhatIfRow");
+  if (r) r.style.display = r.style.display === "flex" ? "none" : "flex";
+};
+if ($("sfWorldMicBtn")) $("sfWorldMicBtn").onclick = () => {
+  if (sfIsNativeCoreV2()) {
+    window.AiraJarvis.startNativeVoice();
+    toast("🎙️ Say: Aira, simulate...");
+  } else {
+    sfTriggerVoice();
+  }
+};
+if ($("sfPwKbdBtn")) $("sfPwKbdBtn").onclick = () => {
+  const r = $("sfPwInputRow");
+  if (r) r.style.display = r.style.display === "none" ? "flex" : "none";
+};
+
+// Override World Open to enforce Zero Fake Numbers ("Learning · Day X/7")
+if ($("sfNodeWorld")) {
+  $("sfNodeWorld").onclick = () => {
+    sfPlaySfx("tap");
+    let days = 0, sigs = 0;
+    try {
+      if (sfIsNativeCoreV2()) {
+        const o = JSON.parse(window.AiraJarvis.runPatternOracleJson() || "{}");
+        days = o.daysObserved || 0;
+        sigs = o.signalCount || 0;
+      }
+    } catch {}
+    if ($("sfWorldDataBadge")) {
+      $("sfWorldDataBadge").textContent = days < 7 ? `LEARNING · DAY ${Math.max(1, days)}/7` : `${sigs} REAL SIGNALS`;
+    }
+    const diary = LS.get("sf_life_diary", []);
+    const studyHits = diary.filter((d) => /study|note|pdf|viva|focus/i.test(d.text)).length;
+    sfWorldTarget = {
+      study: Math.min(0.95, 0.15 + studyHits * 0.08),
+      sleep: days >= 7 ? 0.65 : 0.25,
+      focus: Math.min(0.95, 0.15 + studyHits * 0.07),
+      fog: Math.max(0.15, 0.5 - studyHits * 0.04),
+      fitness: days >= 7 ? 0.55 : 0.25
+    };
+    sfActiveAgentIdx = -1;
+    $("sfWorldOverlay").classList.remove("hidden");
+    renderDecisionTimeline();
+  };
+}
+
+// Enhance Parallel World with 3D Camera Glide + Signature Audio Cues + Aoede Spoken Lines!
+const _origRunPw = runParallelWorld;
+runParallelWorld = async function(customPrompt) {
+  sfActiveAgentIdx = 0;
+  await _origRunPw(customPrompt);
+  const nodes = Array.from(document.querySelectorAll("#sfPwNodes .sf-pw-node"));
+  if (nodes.length >= 4) {
+    nodes.forEach((n, idx) => {
+      setTimeout(() => {
+        sfActiveAgentIdx = idx;
+        sfPlaySfx(idx % 2 === 0 ? "tap" : "ok");
+        n.style.borderColor = "#00E5FF";
+        const line = n.textContent || "";
+        if (sfIsNativeCoreV2() && line && idx === 0) {
+          try { window.AiraJarvis.sendTextToNativeLive("Speak this Parallel World summary briefly in Hinglish: " + line.slice(0, 180)); } catch {}
+        }
+      }, idx * 1400);
+    });
+    setTimeout(() => { sfActiveAgentIdx = -1; }, 6200);
+  }
 };
 
 </script>

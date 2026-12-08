@@ -13,12 +13,14 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -30,7 +32,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.sqrt
 
@@ -53,6 +54,7 @@ class AiraCoreService : Service() {
         @Volatile var lastLatencyMs: Long = 0L
         @Volatile var isLiveActive: Boolean = false
         @Volatile var isMuted: Boolean = false
+        @Volatile var wsConnected: Boolean = false
     }
 
     interface CoreStateListener {
@@ -67,23 +69,25 @@ class AiraCoreService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
-        .pingInterval(20, TimeUnit.SECONDS)
+        .pingInterval(18, TimeUnit.SECONDS)
         .build()
 
     lateinit var db: AiraMemoryDb
     lateinit var oracle: PatternOracleEngine
     lateinit var registry: VoiceCommandRegistry
+    lateinit var clipCache: AoedeClipCache
+    private var porcupine: PorcupineWakeManager? = null
     private lateinit var ctrl: DeviceController
     private lateinit var router: LocalCommandRouter
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var listener: CoreStateListener? = null
-
     private var ws: WebSocket? = null
-    private var wsReady = false
+    private var resumptionHandle: String = ""
     private var modelIdx = 0
     private var audioRecord: AudioRecord? = null
+    private var aec: AcousticEchoCanceler? = null
+    private var ns: NoiseSuppressor? = null
+    private var agc: AutomaticGainControl? = null
     private var audioTrack: AudioTrack? = null
     private var micThread: Thread? = null
     @Volatile private var recording = false
@@ -95,14 +99,15 @@ class AiraCoreService : Service() {
     private var inBuf = StringBuilder()
     private var outBuf = StringBuilder()
 
+    // Exact 60-second silence timeout (was 35s!)
     private val idleWatchdog = object : Runnable {
         override fun run() {
-            if (isLiveActive && !airaSpeaking && (System.currentTimeMillis() - lastActivityMs) > 35_000L) {
-                Log.i(TAG_LAT, "Auto-closing Live WS after 35s idle to save battery & quota")
+            if (isLiveActive && !airaSpeaking && (System.currentTimeMillis() - lastActivityMs) > 60_000L) {
+                Log.i(TAG_LAT, "60s silence timeout — closing Live WS cleanly")
                 stopLiveSession(keepForeground = false)
                 return
             }
-            if (isLiveActive) mainHandler.postDelayed(this, 5000L)
+            if (isLiveActive) mainHandler.postDelayed(this, 4000L)
         }
     }
 
@@ -110,31 +115,30 @@ class AiraCoreService : Service() {
         super.onCreate()
         db = AiraMemoryDb(this)
         oracle = PatternOracleEngine(db)
+        clipCache = AoedeClipCache(this)
         ctrl = DeviceController(this, null)
         router = LocalCommandRouter(this, ctrl)
         registry = VoiceCommandRegistry(router)
-
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                tts?.language = Locale("en", "IN")
-                tts?.setSpeechRate(1.06f)
-            }
+        porcupine = PorcupineWakeManager(this) {
+            mainHandler.post { startLiveSession() }
         }
         createNotifChannel()
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    fun setStateListener(l: CoreStateListener?) {
-        listener = l
-    }
+    fun setStateListener(l: CoreStateListener?) { listener = l }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_SPEAK -> {
                 val rem = intent.getStringExtra("spoken_reminder")
-                if (!rem.isNullOrBlank()) speakFallback(rem) else startLiveSession()
+                if (!rem.isNullOrBlank()) {
+                    clipCache.playOrHaptic("reminder")
+                    startLiveSession()
+                } else {
+                    startLiveSession()
+                }
             }
             ACTION_MUTE -> toggleMute()
             ACTION_STOP -> {
@@ -146,18 +150,59 @@ class AiraCoreService : Service() {
     }
 
     fun saveApiKeyAndNick(key: String, nick: String) {
-        val prefs = getSharedPreferences("aira_core_secure", MODE_PRIVATE)
-        prefs.edit().putString("api_key", key.trim()).putString("nick", nick.trim()).apply()
+        getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit()
+            .putString("api_key", key.trim())
+            .putString("nick", nick.trim())
+            .apply()
+        clipCache.warmMissingClips(key.trim())
+    }
+
+    fun savePorcupineKey(accessKey: String) {
+        getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit().putString("pico_key", accessKey.trim()).apply()
+        if (accessKey.isNotBlank() && FeatureFlags.isEnabled(this, "wake_word")) {
+            porcupine?.start(accessKey.trim())
+        } else {
+            porcupine?.stop()
+        }
+    }
+
+    fun saveTrustedContact(num: String) {
+        getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit().putString("trusted_sos_num", num.trim()).apply()
     }
 
     fun getApiKey(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("api_key", "") ?: ""
     fun getNick(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("nick", "Arpit") ?: "Arpit"
 
-    fun speakFallback(text: String) {
-        if (!ttsReady) return
-        val clean = text.replace(Regex("[^\\p{L}\\p{N}\\s.,!?%₹:-]"), " ").replace(Regex("\\s+"), " ").trim()
-        if (clean.isEmpty()) return
-        try { tts?.speak(clean.take(360), TextToSpeech.QUEUE_FLUSH, null, "aira_core_tts") } catch (_: Exception) {}
+    fun runSelfTestJson(): String {
+        val checks = JSONArray()
+        val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val key = getApiKey()
+        val hasKey = key.startsWith("AIza") && key.length >= 20
+        val trackOk = audioTrack != null || !isLiveActive
+
+        checks.put(if (hasMic) "✓ Mic permission granted" else "❌ Mic permission missing")
+        checks.put(if (hasKey) "✓ Gemini API key valid format" else "❌ Gemini API key missing/invalid")
+        checks.put(if (wsConnected) "✓ Gemini Live Aoede WS connected" else "⚠ Live WS idle (tap mic to connect)")
+        checks.put(if (clipCache.hasClip("ho_gaya")) "✓ Aoede ack clips cached" else "⚠ Caching Aoede clips on first run")
+        checks.put(if (porcupine?.isRunning == true) "✓ Porcupine wake-word active" else "○ Wake-word off (add Picovoice key)")
+
+        val status = when {
+            !hasMic || !hasKey -> "red"
+            wsConnected && trackOk -> "green"
+            else -> "amber"
+        }
+        val label = when (status) {
+            "green" -> "LIVE"
+            "red" -> "FIX"
+            else -> "READY"
+        }
+        return JSONObject().apply {
+            put("status", status)
+            put("label", label)
+            put("checks", checks)
+            put("isPowerBuild", PilotBridge.isPowerFlavor())
+            put("pilotRunning", PilotBridge.isPilotRunning())
+        }.toString()
     }
 
     fun startLiveSession() {
@@ -171,8 +216,9 @@ class AiraCoreService : Service() {
             emitState("need_mic", 0f, "Allow microphone permission", 0L)
             return
         }
-        if (isLiveActive && ws != null) {
+        if (isLiveActive && ws != null && wsConnected) {
             isMuted = false
+            lastActivityMs = System.currentTimeMillis()
             updateNotification("AIRA Live · Listening")
             emitState("listening", 0.25f, "", lastLatencyMs)
             return
@@ -182,10 +228,11 @@ class AiraCoreService : Service() {
         isMuted = false
         lastActivityMs = System.currentTimeMillis()
         startForeground(NOTIF_ID, buildNotification("AIRA Live · Connecting…"))
+        clipCache.playOrHaptic("haan")
         initAudioTrack()
         connectWebSocket(key, t0)
         mainHandler.removeCallbacks(idleWatchdog)
-        mainHandler.postDelayed(idleWatchdog, 5000L)
+        mainHandler.postDelayed(idleWatchdog, 4000L)
     }
 
     fun toggleMute(): Boolean {
@@ -203,12 +250,12 @@ class AiraCoreService : Service() {
             lastLatencyMs = dt
             Log.i(TAG_LAT, "local_cmd_ms=$dt cmd=$text")
             db.logEvent("command", res.actionId.ifBlank { text.take(40) }, text)
-            speakFallback(res.reply)
+            clipCache.playOrHaptic("ho_gaya")
             emitState("executed", 0.4f, res.reply, dt, res.uiTriggerId)
             AiraWidgetProvider.refreshAll(this)
             return
         }
-        if (!isLiveActive || !wsReady) startLiveSession()
+        if (!isLiveActive || !wsConnected) startLiveSession()
         userSpeechEndMs = System.currentTimeMillis()
         firstAudioLogged = false
         lastActivityMs = userSpeechEndMs
@@ -227,26 +274,30 @@ class AiraCoreService : Service() {
 
     fun stopLiveSession(keepForeground: Boolean = false) {
         isLiveActive = false
-        wsReady = false
+        wsConnected = false
         recording = false
         airaSpeaking = false
         mainHandler.removeCallbacks(idleWatchdog)
-        try { ws?.close(1000, "idle") } catch (_: Exception) {}
+        try { ws?.close(1000, "stopped") } catch (_: Exception) {}
         ws = null
-        try { audioRecord?.stop(); audioRecord?.release() } catch (_: Exception) {}
-        audioRecord = null
+        releaseMic()
         try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.release() } catch (_: Exception) {}
         audioTrack = null
-        if (!keepForeground) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        }
+        if (!keepForeground) stopForeground(STOP_FOREGROUND_REMOVE)
         emitState("idle", 0f, "", lastLatencyMs)
+    }
+
+    private fun releaseMic() {
+        try { aec?.release(); ns?.release(); agc?.release() } catch (_: Exception) {}
+        aec = null; ns = null; agc = null
+        try { audioRecord?.stop(); audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
     }
 
     private fun initAudioTrack() {
         try { audioTrack?.release() } catch (_: Exception) {}
         val minBuf = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        audioTrack = AudioTrack.Builder()
+        val b = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -260,9 +311,12 @@ class AiraCoreService : Service() {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf.coerceAtLeast(4800))
+            .setBufferSizeInBytes(minBuf.coerceAtLeast(3840))
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            b.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+        }
+        audioTrack = b.build()
         audioTrack?.play()
     }
 
@@ -270,30 +324,34 @@ class AiraCoreService : Service() {
         if (recording) return
         val minBuf = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         try {
-            audioRecord = AudioRecord(
+            val ar = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 16000,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                minBuf.coerceAtLeast(2048)
+                minBuf.coerceAtLeast(1920)
             )
-            audioRecord?.startRecording()
+            val sid = ar.audioSessionId
+            if (AcousticEchoCanceler.isAvailable()) aec = AcousticEchoCanceler.create(sid)?.apply { enabled = true }
+            if (NoiseSuppressor.isAvailable()) ns = NoiseSuppressor.create(sid)?.apply { enabled = true }
+            if (AutomaticGainControl.isAvailable()) agc = AutomaticGainControl.create(sid)?.apply { enabled = true }
+            ar.startRecording()
+            audioRecord = ar
             recording = true
         } catch (e: Exception) {
-            Log.e(TAG_LAT, "AudioRecord failed: ${e.message}")
+            CrashGuard.recordError(this, "AudioRecord fail: ${e.message}")
             return
         }
 
         micThread = Thread {
-            val chunk = ByteArray(1280) // 40ms @ 16kHz 16-bit mono
+            val chunk = ByteArray(1280) // 40ms @ 16kHz mono
             while (recording && isLiveActive) {
                 val read = audioRecord?.read(chunk, 0, chunk.size) ?: 0
-                if (read > 0 && !isMuted && wsReady) {
+                if (read > 0 && !isMuted && wsConnected) {
                     val rms = computeRms(chunk, read)
                     if (rms > 0.08f) {
                         lastActivityMs = System.currentTimeMillis()
-                        if (airaSpeaking && rms > 0.18f) {
-                            // Instant barge-in!
+                        if (airaSpeaking && rms > 0.22f) {
                             try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.play() } catch (_: Exception) {}
                             airaSpeaking = false
                         }
@@ -324,8 +382,7 @@ class AiraCoreService : Service() {
             sum += sample * sample
             i += 2
         }
-        val n = (len / 2).coerceAtLeast(1)
-        return sqrt(sum / n).toFloat()
+        return sqrt(sum / (len / 2).coerceAtLeast(1)).toFloat()
     }
 
     private fun connectWebSocket(apiKey: String, startMs: Long) {
@@ -335,42 +392,47 @@ class AiraCoreService : Service() {
 
         ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                val setup = JSONObject().apply {
-                    put("setup", JSONObject().apply {
-                        put("model", "models/$model")
-                        put("generationConfig", JSONObject().apply {
-                            put("responseModalities", JSONArray().put("AUDIO"))
-                            put("speechConfig", JSONObject().apply {
-                                put("voiceConfig", JSONObject().apply {
-                                    put("prebuiltVoiceConfig", JSONObject().put("voiceName", "Aoede"))
-                                })
+                val recentCtx = db.getRecentHistory(4).joinToString(" | ") { "${it.first}: ${it.second}" }
+                val sysPrompt = db.buildUnifiedSystemPrompt(getNick()) +
+                    if (recentCtx.isNotBlank()) "\nRecent turns: $recentCtx" else ""
+                val setupObj = JSONObject().apply {
+                    put("model", "models/$model")
+                    put("generationConfig", JSONObject().apply {
+                        put("responseModalities", JSONArray().put("AUDIO"))
+                        put("speechConfig", JSONObject().apply {
+                            put("voiceConfig", JSONObject().apply {
+                                put("prebuiltVoiceConfig", JSONObject().put("voiceName", "Aoede"))
                             })
                         })
-                        put("inputAudioTranscription", JSONObject())
-                        put("outputAudioTranscription", JSONObject())
-                        put("systemInstruction", JSONObject().apply {
-                            put("parts", JSONArray().put(JSONObject().put("text", db.buildUnifiedSystemPrompt(getNick()))))
-                        })
+                    })
+                    put("inputAudioTranscription", JSONObject())
+                    put("outputAudioTranscription", JSONObject())
+                    put("sessionResumption", JSONObject().apply {
+                        if (resumptionHandle.isNotBlank()) put("handle", resumptionHandle)
+                    })
+                    put("systemInstruction", JSONObject().apply {
+                        put("parts", JSONArray().put(JSONObject().put("text", sysPrompt)))
                     })
                 }
-                webSocket.send(setup.toString())
+                webSocket.send(JSONObject().put("setup", setupObj).toString())
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                handleServerJson(text, startMs)
-            }
+            override fun onMessage(webSocket: WebSocket, text: String) { handleServerJson(text, startMs) }
+            override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { handleServerJson(bytes.utf8(), startMs) }
 
-            override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) {
-                handleServerJson(bytes.utf8(), startMs)
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                wsConnected = false
+                if (isLiveActive) {
+                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getApiKey(), System.currentTimeMillis()) }, 600L)
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                wsReady = false
+                wsConnected = false
+                CrashGuard.recordError(this@AiraCoreService, "Live WS error: ${t.message}")
                 if (isLiveActive) {
                     modelIdx++
-                    mainHandler.postDelayed({
-                        if (isLiveActive) connectWebSocket(getApiKey(), System.currentTimeMillis())
-                    }, 1400L)
+                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getApiKey(), System.currentTimeMillis()) }, 1200L)
                 }
             }
         })
@@ -379,56 +441,64 @@ class AiraCoreService : Service() {
     private fun handleServerJson(raw: String, connectStartMs: Long) {
         try {
             val msg = JSONObject(raw)
+            msg.optJSONObject("sessionResumptionUpdate")?.optString("newHandle", "")?.let {
+                if (it.isNotBlank()) resumptionHandle = it
+            }
+            if (msg.has("goAway")) {
+                Log.i(TAG_LAT, "Received goAway — silently reconnecting with resumption handle")
+                wsConnected = false
+                try { ws?.close(1000, "goAway") } catch (_: Exception) {}
+                return
+            }
             if (msg.has("setupComplete")) {
-                wsReady = true
+                wsConnected = true
                 val wakeMs = System.currentTimeMillis() - connectStartMs
                 lastLatencyMs = wakeMs
                 Log.i(TAG_LAT, "wake_to_live_ms=$wakeMs")
-                updateNotification("AIRA Live · Listening (${wakeMs}ms)")
+                updateNotification("AIRA Live · Listening")
                 emitState("listening", 0.25f, "", wakeMs)
-                AiraWidgetProvider.refreshAll(this)
                 startMicCapture()
                 return
             }
             val sc = msg.optJSONObject("serverContent") ?: return
 
-            // Input transcription -> <50ms LocalCommandRouter & VoiceCommandRegistry!
             val inTx = sc.optJSONObject("inputTranscription")?.optString("text", "") ?: ""
             if (inTx.isNotBlank()) {
                 lastActivityMs = System.currentTimeMillis()
                 inBuf.append(" ").append(inTx)
                 val full = inBuf.toString().trim()
+                val low = full.lowercase()
+                if (low == "bas" || low.endsWith(" bas") || low.contains("stop listening") || low.contains("band karo")) {
+                    inBuf.clear()
+                    clipCache.playOrHaptic("theek_hai")
+                    stopLiveSession(keepForeground = false)
+                    return
+                }
                 val res = registry.resolve(full)
                 if (res.matched) {
                     inBuf.clear()
-                    val tCmd = System.currentTimeMillis()
                     db.logEvent("command", res.actionId.ifBlank { full.take(40) }, full)
-                    Log.i(TAG_LAT, "voice_cmd_routed=${res.actionId} ms=${System.currentTimeMillis() - tCmd}")
+                    clipCache.playOrHaptic("ho_gaya")
                     emitState("executed", 0.5f, res.reply, lastLatencyMs, res.uiTriggerId)
                 }
             }
 
-            // Output transcription -> Unified live caption
             val outTx = sc.optJSONObject("outputTranscription")?.optString("text", "") ?: ""
             if (outTx.isNotBlank()) {
                 outBuf.append(outTx)
                 emitState("speaking", 0.72f, outBuf.toString().takeLast(220), lastLatencyMs)
             }
 
-            // Streaming Aoede 24kHz PCM Audio Playback!
             val parts = sc.optJSONObject("modelTurn")?.optJSONArray("parts")
             if (parts != null) {
                 for (i in 0 until parts.length()) {
-                    val p = parts.getJSONObject(i)
-                    val b64 = p.optJSONObject("inlineData")?.optString("data", "") ?: ""
+                    val b64 = parts.getJSONObject(i).optJSONObject("inlineData")?.optString("data", "") ?: ""
                     if (b64.isNotEmpty()) {
                         val pcm = Base64.decode(b64, Base64.DEFAULT)
                         if (!firstAudioLogged && userSpeechEndMs > 0L) {
                             firstAudioLogged = true
-                            val lat = (System.currentTimeMillis() - userSpeechEndMs).coerceIn(10L, 9999L)
-                            lastLatencyMs = lat
-                            Log.i(TAG_LAT, "first_audio_byte_ms=$lat")
-                            AiraWidgetProvider.refreshAll(this)
+                            lastLatencyMs = (System.currentTimeMillis() - userSpeechEndMs).coerceIn(10L, 9999L)
+                            Log.i(TAG_LAT, "first_audio_byte_ms=$lastLatencyMs")
                         }
                         airaSpeaking = true
                         lastActivityMs = System.currentTimeMillis()
@@ -486,15 +556,12 @@ class AiraCoreService : Service() {
     }
 
     private fun updateNotification(statusText: String) {
-        try {
-            getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(statusText))
-        } catch (_: Exception) {}
+        try { getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(statusText)) } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
+        porcupine?.stop()
         stopLiveSession(keepForeground = false)
-        tts?.stop()
-        tts?.shutdown()
         db.close()
         super.onDestroy()
     }
