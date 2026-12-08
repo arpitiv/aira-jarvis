@@ -1,4 +1,4 @@
-name: Build AIRA v2.2.0 (Store + Direct)
+name: Build AIRA v2.2.1 (Store + Direct)
 
 on:
   push:
@@ -44,17 +44,17 @@ jobs:
       - name: Upload Store APK (Full App + Accessibility for Indus/Play/ADB)
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.2.0-STORE-APK
+          name: AIRA-v2.2.1-STORE-APK
           path: app/build/outputs/apk/store/release/app-store-release.apk
 
       - name: Upload Direct APK (No Accessibility for WhatsApp/Link Share)
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.2.0-DIRECT-APK
+          name: AIRA-v2.2.1-DIRECT-APK
           path: app/build/outputs/apk/direct/release/app-direct-release.apk
 
       - name: Upload Web Fallback ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.2.0-WEB-BUNDLE
+          name: AIRA-v2.2.1-WEB-BUNDLE
           path: aira-web-bundle.zip

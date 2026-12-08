@@ -22,10 +22,11 @@ class FakeCallActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) { setShowWhenLocked(true); setTurnScreenOn(true) }
         window.statusBarColor = Color.parseColor("#050810")
         window.navigationBarColor = Color.parseColor("#050810")
 
-        val caller = intent.getStringExtra("caller") ?: "Mom"
+        val caller = intent.getStringExtra("caller") ?: "AIRA"
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -21,6 +21,7 @@ class EmergencyRescueActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { setShowWhenLocked(true); setTurnScreenOn(true) }
         window.statusBarColor = Color.parseColor("#18050A")
         window.navigationBarColor = Color.parseColor("#18050A")
 
@@ -53,7 +54,7 @@ class EmergencyRescueActivity : AppCompatActivity() {
             text = if (trustedNum.isNotEmpty())
                 "Launching Rescue Call + Trusted Contact ($trustedNum)…"
             else
-                "Launching Realistic Rescue Call (Mom)…"
+                "Launching Incoming Call (AIRA)…"
             textSize = 13f
             setTextColor(Color.parseColor("#CBD5E1"))
             gravity = Gravity.CENTER
@@ -92,7 +93,7 @@ class EmergencyRescueActivity : AppCompatActivity() {
                         startActivity(sms)
                     } catch (_: Exception) {}
                 }
-                startActivity(Intent(this@EmergencyRescueActivity, FakeCallActivity::class.java).putExtra("caller", "Mom"))
+                startActivity(Intent(this@EmergencyRescueActivity, FakeCallActivity::class.java).putExtra("caller", "AIRA"))
                 finish()
             }
         }.start()

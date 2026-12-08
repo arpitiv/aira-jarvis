@@ -34,7 +34,7 @@ class JarvisBridge(
 
     @JavascriptInterface fun isJarvisApk(): Boolean = true
     @JavascriptInterface fun isNativeCoreV2(): Boolean = true
-    @JavascriptInterface fun getApkVersion(): String = "2.2.0-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
+    @JavascriptInterface fun getApkVersion(): String = "2.2.1-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
     @JavascriptInterface fun isGuardianActive(): Boolean = false
     @JavascriptInterface fun getLatencyMs(): Long = AiraCoreService.lastLatencyMs
     @JavascriptInterface fun isSafeMode(): Boolean = CrashGuard.isSafeMode(ctx)
@@ -105,6 +105,7 @@ class JarvisBridge(
     @JavascriptInterface fun openAppSettings() { scope.launch(Dispatchers.Main) { onOpenAppSettings() } }
     @JavascriptInterface fun openBatteryWhitelist() { scope.launch(Dispatchers.Main) { onOpenBatteryWhitelist() } }
     @JavascriptInterface fun openAssistantSettings() { scope.launch(Dispatchers.Main) { onOpenAssistantSettings() } }
+    @JavascriptInterface fun openDndSettings() { scope.launch(Dispatchers.Main) { try { ctx.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }) } catch (_: Exception) {} } }
 
     @JavascriptInterface
     fun getInstalledAppsJson(): String {
@@ -144,7 +145,7 @@ class JarvisBridge(
     fun runCommand(commandText: String): Boolean {
         val low = commandText.lowercase()
         if (low.contains("fake call") || low.contains("rescue call")) {
-            scope.launch(Dispatchers.Main) { onFakeCall("Mom") }
+            scope.launch(Dispatchers.Main) { onFakeCall("AIRA") }
             return true
         }
         val res = router.tryHandle(commandText)
@@ -158,7 +159,7 @@ class JarvisBridge(
         return res.handled
     }
 
-    @JavascriptInterface fun triggerFakeCall(caller: String) { scope.launch(Dispatchers.Main) { onFakeCall(caller.ifBlank { "Mom" }) } }
+    @JavascriptInterface fun triggerFakeCall(caller: String) { scope.launch(Dispatchers.Main) { onFakeCall(caller.ifBlank { "AIRA" }) } }
     @JavascriptInterface fun openPrivacyCenter() { scope.launch(Dispatchers.Main) { onOpenPrivacy() } }
     @JavascriptInterface fun setGhostMode(on: Boolean) { scope.launch(Dispatchers.Main) { onGhostChanged(on) } }
 }
