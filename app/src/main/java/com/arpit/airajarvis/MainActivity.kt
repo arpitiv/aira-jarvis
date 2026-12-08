@@ -58,8 +58,7 @@ class MainActivity : AppCompatActivity() {
             coreBound = true
             coreService?.setStateListener(object : AiraCoreService.CoreStateListener {
                 override fun onStateUpdate(state: String, amplitude: Float, caption: String, latencyMs: Long, uiTrigger: String) {
-                    val safeCap = caption.replace("\\", "\\\\").replace("'", "\\'").replace("
-", " ")
+                    val safeCap = caption.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
                     val js = "window.__airaNativeState && window.__airaNativeState('$state', $amplitude, '$safeCap', $latencyMs, '$uiTrigger');"
                     try { webView.evaluateJavascript(js, null) } catch (_: Exception) {}
                 }
