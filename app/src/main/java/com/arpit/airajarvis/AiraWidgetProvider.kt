@@ -99,7 +99,7 @@ class AiraWidgetProvider : AppWidgetProvider() {
                 focusActive = false
                 lastWidgetStatus = "⏻ ALL SYSTEMS SHUT DOWN"
                 PrivacyPrefs.setGhostMode(context, true)
-                try { DeviceController(context).setDnd(false) } catch (_: Exception) {}
+                try { DeviceController(context, null).setDnd(false) } catch (_: Exception) {}
                 val svc = Intent(context, AiraCoreService::class.java).apply {
                     action = AiraCoreService.ACTION_SHUTDOWN_ALL
                 }
@@ -108,7 +108,7 @@ class AiraWidgetProvider : AppWidgetProvider() {
             }
             ACTION_W_STUDY -> {
                 focusActive = !focusActive
-                try { DeviceController(context).setDnd(focusActive) } catch (_: Exception) {}
+                try { DeviceController(context, null).setDnd(focusActive) } catch (_: Exception) {}
                 if (focusActive) {
                     lastWidgetStatus = "◈ STUDY FOCUS ON · DND ACTIVE"
                     try {
