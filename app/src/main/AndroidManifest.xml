@@ -125,6 +125,9 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.arpit.airajarvis.ACTION_TOGGLE_GHOST" />
+                <action android:name="com.arpit.airajarvis.WIDGET_TALK" />
+                <action android:name="com.arpit.airajarvis.WIDGET_SHUTDOWN" />
+                <action android:name="com.arpit.airajarvis.WIDGET_STUDY" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
