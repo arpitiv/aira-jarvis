@@ -73,6 +73,16 @@ class AiraPilotService : AccessibilityService() {
             "back" -> { performGlobalAction(GLOBAL_ACTION_BACK); log("back"); "Pressed Back" }
             "home" -> { performGlobalAction(GLOBAL_ACTION_HOME); log("home"); "Went Home" }
             "recents" -> { performGlobalAction(GLOBAL_ACTION_RECENTS); log("recents"); "Opened Recents" }
+            "lock_screen" -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); log("lock_screen"); "Locked screen"
+                } else "Lock screen requires Android 9+"
+            }
+            "screenshot" -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT); log("screenshot"); "Took screenshot"
+                } else "Screenshot requires Android 9+"
+            }
             "scroll_down" -> { swipe(540f, 1500f, 540f, 500f); log("scroll_down"); "Scrolled down" }
             "scroll_up" -> { swipe(540f, 500f, 540f, 1500f); log("scroll_up"); "Scrolled up" }
             "tap_text" -> {

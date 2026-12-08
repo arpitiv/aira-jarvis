@@ -13,7 +13,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Binder
@@ -76,6 +75,7 @@ class AiraCoreService : Service() {
 
     lateinit var db: AiraMemoryDb
     lateinit var oracle: PatternOracleEngine
+    lateinit var ctrl: DeviceController
     lateinit var registry: VoiceCommandRegistry
     lateinit var clipCache: AoedeClipCache
     private var porcupine: PorcupineWakeManager? = null
@@ -87,7 +87,6 @@ class AiraCoreService : Service() {
     private var micThread: Thread? = null
     private var playThread: Thread? = null
     private val playQueue = LinkedBlockingQueue<ByteArray>(256)
-    private var aec: AcousticEchoCanceler? = null
     private var ns: NoiseSuppressor? = null
     private var agc: AutomaticGainControl? = null
 
@@ -108,7 +107,6 @@ class AiraCoreService : Service() {
             if (!isLiveActive) return
             val idleMs = System.currentTimeMillis() - lastActivityMs
             if (idleMs >= 60_000L && !airaSpeaking) {
-                Log.i(TAG_LAT, "60s silence timeout reached — stopping live session cleanly")
                 stopLiveSession(keepForeground = false)
                 return
             }
@@ -121,7 +119,8 @@ class AiraCoreService : Service() {
         isRunning = true
         db = AiraMemoryDb(this)
         oracle = PatternOracleEngine(db)
-        registry = VoiceCommandRegistry(LocalCommandRouter(this, DeviceController(this, null)))
+        ctrl = DeviceController(this, null)
+        registry = VoiceCommandRegistry(LocalCommandRouter(this, ctrl))
         clipCache = AoedeClipCache(this)
         createNotifChannel()
 
@@ -161,7 +160,7 @@ class AiraCoreService : Service() {
                 AiraWidgetProvider.refreshAll(this)
                 stopSelf()
             }
-            else -> startForeground(NOTIF_ID, buildNotification("AIRA Core Ready · Tap to talk"))
+            else -> startForeground(NOTIF_ID, buildNotification("AIRA Core Ready"))
         }
         return START_STICKY
     }
@@ -199,7 +198,7 @@ class AiraCoreService : Service() {
 
         checks.put(if (hasMic) "✓ Mic permission granted" else "❌ Mic permission missing")
         checks.put(if (hasKey) "✓ Gemini API key valid format" else "❌ Gemini API key missing/invalid")
-        checks.put(if (wsConnected) "✓ Gemini Live Aoede WS connected" else "⚠ Live WS idle (tap mic to connect)")
+        checks.put(if (wsConnected) "✓ Gemini Live Aoede WS + 14 Tools active" else "⚠ Live WS idle (tap mic to connect)")
         checks.put(if (clipCache.hasClip("ho_gaya")) "✓ Aoede ack clips cached" else "⚠ Caching Aoede clips on first run")
         checks.put(if (porcupine?.isRunning == true) "✓ Porcupine wake-word active" else "○ Wake-word off (add Picovoice key)")
 
@@ -239,6 +238,7 @@ class AiraCoreService : Service() {
             lastActivityMs = System.currentTimeMillis()
             updateNotification("AIRA Live · Listening")
             emitState("listening", 0.25f, "", lastLatencyMs)
+            AiraWidgetProvider.refreshAll(this)
             return
         }
 
@@ -248,6 +248,7 @@ class AiraCoreService : Service() {
         lastActivityMs = System.currentTimeMillis()
         startForeground(NOTIF_ID, buildNotification("AIRA Live · Connecting…"))
         emitState("listening", 0.15f, "Connecting to AIRA…", lastLatencyMs)
+        AiraWidgetProvider.refreshAll(this)
         initAudioPlayer()
         connectWebSocket(key, t0)
         mainHandler.removeCallbacks(idleWatchdog)
@@ -258,6 +259,7 @@ class AiraCoreService : Service() {
         isMuted = !isMuted
         updateNotification(if (isMuted) "AIRA Muted" else "AIRA Live · Listening")
         emitState(if (isMuted) "muted" else "listening", 0f, "", lastLatencyMs)
+        AiraWidgetProvider.refreshAll(this)
         return isMuted
     }
 
@@ -321,8 +323,8 @@ class AiraCoreService : Service() {
         recording = false
         try { micThread?.interrupt() } catch (_: Exception) {}
         micThread = null
-        try { aec?.release(); ns?.release(); agc?.release() } catch (_: Exception) {}
-        aec = null; ns = null; agc = null
+        try { ns?.release(); agc?.release() } catch (_: Exception) {}
+        ns = null; agc = null
         try { audioRecord?.stop(); audioRecord?.release() } catch (_: Exception) {}
         audioRecord = null
     }
@@ -336,7 +338,7 @@ class AiraCoreService : Service() {
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build()
             )
             .setAudioFormat(
@@ -395,14 +397,13 @@ class AiraCoreService : Service() {
         val minBuf = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         try {
             val ar = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.MIC,
                 16000,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 (minBuf * 2).coerceAtLeast(4096)
             )
             val sid = ar.audioSessionId
-            if (AcousticEchoCanceler.isAvailable()) aec = AcousticEchoCanceler.create(sid)?.apply { enabled = true }
             if (NoiseSuppressor.isAvailable()) ns = NoiseSuppressor.create(sid)?.apply { enabled = true }
             if (AutomaticGainControl.isAvailable()) agc = AutomaticGainControl.create(sid)?.apply { enabled = true }
             ar.startRecording()
@@ -414,16 +415,14 @@ class AiraCoreService : Service() {
         }
 
         micThread = Thread {
-            val chunk = ByteArray(1280) // 40ms @ 16kHz mono
+            val chunk = ByteArray(1280)
             while (recording && isLiveActive) {
                 val read = audioRecord?.read(chunk, 0, chunk.size) ?: 0
                 if (read > 0 && !isMuted && wsConnected) {
                     val rms = computeRms(chunk, read)
-                    // Anti-echo shield: while AIRA is speaking, ignore soft speaker bleed (< 0.14)
-                    // so she never hears herself; strong user speech still gets through for clean server barge-in.
-                    if (airaSpeaking && rms < 0.14f) continue
+                    if (airaSpeaking && rms < 0.18f) continue
 
-                    if (rms > 0.06f) {
+                    if (rms > 0.05f) {
                         lastActivityMs = System.currentTimeMillis()
                         userSpeechEndMs = System.currentTimeMillis()
                         firstAudioLogged = false
@@ -457,6 +456,69 @@ class AiraCoreService : Service() {
         return sqrt(sum / (len / 2).coerceAtLeast(1)).toFloat()
     }
 
+    private fun buildLiveToolsArray(): JSONArray {
+        fun decl(name: String, desc: String, props: Map<String, Pair<String, String>>, req: List<String> = emptyList()): JSONObject {
+            val pObj = JSONObject()
+            for ((k, v) in props) {
+                pObj.put(k, JSONObject().put("type", v.first).put("description", v.second))
+            }
+            val schema = JSONObject().put("type", "OBJECT").put("properties", pObj)
+            if (req.isNotEmpty()) schema.put("required", JSONArray(req))
+            return JSONObject().put("name", name).put("description", desc).put("parameters", schema)
+        }
+
+        val decls = JSONArray().apply {
+            put(decl("open_app", "Open any installed Android app by name (YouTube, WhatsApp, Instagram, Spotify, Chrome, Camera, etc.)", mapOf("app_name" to ("STRING" to "App name to open")), listOf("app_name")))
+            put(decl("play_youtube", "Search or play a video/song/lecture on YouTube", mapOf("query" to ("STRING" to "Search query or song/video title")), listOf("query")))
+            put(decl("play_spotify", "Search or play a song/artist on Spotify", mapOf("query" to ("STRING" to "Song or artist name")), listOf("query")))
+            put(decl("google_search", "Search anything on Google", mapOf("query" to ("STRING" to "Search query")), listOf("query")))
+            put(decl("make_call", "Open phone dialer for a phone number", mapOf("phone" to ("STRING" to "Phone number to dial")), listOf("phone")))
+            put(decl("send_whatsapp", "Open WhatsApp with a pre-filled message for a contact or number", mapOf("target" to ("STRING" to "Phone number or contact name"), "message" to ("STRING" to "Message text")), listOf("message")))
+            put(decl("set_flashlight", "Turn phone flashlight / torch ON or OFF", mapOf("on" to ("BOOLEAN" to "true for ON, false for OFF")), listOf("on")))
+            put(decl("set_volume", "Control device volume", mapOf("action" to ("STRING" to "up, down, mute, or max")), listOf("action")))
+            put(decl("set_alarm", "Set an Android alarm", mapOf("hour" to ("INTEGER" to "Hour 0-23"), "minute" to ("INTEGER" to "Minute 0-59"), "label" to ("STRING" to "Alarm label")), listOf("hour")))
+            put(decl("set_timer", "Set a countdown timer in minutes", mapOf("minutes" to ("INTEGER" to "Duration in minutes"), "label" to ("STRING" to "Timer label")), listOf("minutes")))
+            put(decl("toggle_dnd", "Turn Do Not Disturb / Study Focus ON or OFF", mapOf("on" to ("BOOLEAN" to "true for ON, false for OFF")), listOf("on")))
+            put(decl("open_settings_panel", "Open Wi-Fi, Bluetooth, or Brightness controls", mapOf("panel" to ("STRING" to "wifi, bluetooth, or brightness")), listOf("panel")))
+            put(decl("pilot_action", "Control the screen hands-free (Store build Accessibility): tap_text, type, scroll_down, scroll_up, back, home, recents, lock_screen, screenshot, read_screen", mapOf("action" to ("STRING" to "Action name"), "text" to ("STRING" to "Button text to tap or text to type")), listOf("action")))
+            put(decl("open_aira_screen", "Open an internal AIRA screen: meet3d, world, hub, privacy, study", mapOf("screen" to ("STRING" to "meet3d, world, hub, privacy, or study")), listOf("screen")))
+        }
+        return JSONArray().put(JSONObject().put("functionDeclarations", decls))
+    }
+
+    private fun executeToolCall(name: String, args: JSONObject): String {
+        db.logEvent("tool", name, args.toString().take(80))
+        return when (name) {
+            "open_app" -> ctrl.openAppByName(args.optString("app_name", ""))
+            "play_youtube" -> ctrl.playYouTube(args.optString("query", ""))
+            "play_spotify" -> ctrl.playSpotify(args.optString("query", ""))
+            "google_search" -> ctrl.googleSearch(args.optString("query", ""))
+            "make_call" -> ctrl.dialNumber(args.optString("phone", ""))
+            "send_whatsapp" -> ctrl.openWhatsAppMessage(args.optString("target", ""), args.optString("message", ""))
+            "set_flashlight" -> ctrl.setTorch(args.optBoolean("on", true))
+            "set_volume" -> ctrl.adjustVolume(args.optString("action", "up"))
+            "set_alarm" -> ctrl.setAlarm(args.optInt("hour", 7), args.optInt("minute", 0), args.optString("label", "AIRA Alarm"))
+            "set_timer" -> ctrl.setTimer(args.optInt("minutes", 25), args.optString("label", "AIRA Focus Timer"))
+            "toggle_dnd" -> ctrl.setDnd(args.optBoolean("on", true))
+            "open_settings_panel" -> ctrl.openSettingsPanel(args.optString("panel", "wifi"))
+            "pilot_action" -> PilotBridge.runPilotAction(args.optString("action", ""), args.optString("text", ""))
+            "open_aira_screen" -> {
+                val scr = args.optString("screen", "").lowercase()
+                val trigger = when {
+                    scr.contains("3d") || scr.contains("meet") -> "sfNodeMeet"
+                    scr.contains("world") -> "sfNodeWorld"
+                    scr.contains("hub") -> "sfNodeControl"
+                    scr.contains("priv") -> "sfNodeGuardian"
+                    scr.contains("study") -> "sfOpenStudyBtn"
+                    else -> ""
+                }
+                if (trigger.isNotEmpty()) emitState("executed", 0.5f, "Opening $scr", lastLatencyMs, trigger)
+                "Opened $scr"
+            }
+            else -> "Unknown tool: $name"
+        }
+    }
+
     private fun connectWebSocket(apiKey: String, startMs: Long) {
         val model = LIVE_MODELS[modelIdx % LIVE_MODELS.size]
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
@@ -465,8 +527,8 @@ class AiraCoreService : Service() {
         ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val recentCtx = db.getRecentHistory(4).joinToString(" | ") { "${it.first}: ${it.second}" }
-                val sysPrompt = db.buildUnifiedSystemPrompt(getNick()) +
-                    if (recentCtx.isNotBlank()) " | Recent: $recentCtx" else ""
+                val toolHint = " IMPORTANT: Whenever the user asks to open an app, play YouTube/Spotify, search Google, call, WhatsApp, toggle flashlight/DND/volume/Wi-Fi/Bluetooth, set alarm/timer, lock screen, take screenshot, tap/scroll/type, or open 3D/World/Study, ALWAYS call the matching tool immediately and then confirm in 3-5 natural Indian Hinglish words."
+                val sysPrompt = db.buildUnifiedSystemPrompt(getNick()) + toolHint + (if (recentCtx.isNotBlank()) " | Recent: $recentCtx" else "")
                 val setupObj = JSONObject().apply {
                     put("model", "models/$model")
                     put("generationConfig", JSONObject().apply {
@@ -478,6 +540,7 @@ class AiraCoreService : Service() {
                             })
                         })
                     })
+                    put("tools", buildLiveToolsArray())
                     put("realtimeInputConfig", JSONObject().apply {
                         put("automaticActivityDetection", JSONObject().apply {
                             put("disabled", false)
@@ -540,7 +603,6 @@ class AiraCoreService : Service() {
                 if (it.isNotBlank()) resumptionHandle = it
             }
             if (msg.has("goAway")) {
-                Log.i(TAG_LAT, "Received goAway — silently reconnecting")
                 wsConnected = false
                 try { ws?.close(1000, "goAway") } catch (_: Exception) {}
                 return
@@ -552,10 +614,34 @@ class AiraCoreService : Service() {
                 Log.i(TAG_LAT, "wake_to_live_ms=$wakeMs")
                 updateNotification("AIRA Live · Listening")
                 emitState("listening", 0.25f, "AIRA Ready — bolo!", wakeMs)
-                AiraWidgetProvider.refreshAll(this@AiraCoreService)
+                AiraWidgetProvider.refreshAll(this)
                 startMicCapture()
                 return
             }
+
+            val tc = msg.optJSONObject("toolCall")
+            if (tc != null) {
+                val calls = tc.optJSONArray("functionCalls")
+                if (calls != null && calls.length() > 0) {
+                    val responses = JSONArray()
+                    for (i in 0 until calls.length()) {
+                        val fc = calls.getJSONObject(i)
+                        val id = fc.optString("id", "c$i")
+                        val name = fc.optString("name", "")
+                        val args = fc.optJSONObject("args") ?: JSONObject()
+                        val result = executeToolCall(name, args)
+                        emitState("executed", 0.6f, result, lastLatencyMs)
+                        responses.put(JSONObject().apply {
+                            put("id", id)
+                            put("name", name)
+                            put("response", JSONObject().put("result", result))
+                        })
+                    }
+                    ws?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+                }
+                return
+            }
+
             val sc = msg.optJSONObject("serverContent") ?: return
 
             if (sc.optBoolean("interrupted", false)) {
@@ -571,17 +657,11 @@ class AiraCoreService : Service() {
                 inBuf.append(" ").append(inTx)
                 val full = inBuf.toString().trim()
                 val low = full.lowercase()
-                if (low == "bas" || low.endsWith(" bas") || low.contains("stop listening") || low.contains("band karo")) {
+                if (low == "bas" || low.endsWith(" bas") || low.contains("बस") || low.contains("stop listening") || low.contains("band karo") || low.contains("बंद करो")) {
                     inBuf.clear()
                     stopLiveSession(keepForeground = false)
                     clipCache.playOrHaptic("theek_hai")
                     return
-                }
-                val res = registry.resolve(full)
-                if (res.matched) {
-                    inBuf.clear()
-                    db.logEvent("command", res.actionId.ifBlank { full.take(40) }, full)
-                    emitState("executed", 0.5f, res.reply, lastLatencyMs, res.uiTriggerId)
                 }
             }
 
@@ -612,7 +692,6 @@ class AiraCoreService : Service() {
             }
 
             if (sc.optBoolean("turnComplete", false)) {
-                // Wait briefly for queued PCM to finish before marking listening
                 mainHandler.postDelayed({
                     if (playQueue.isEmpty()) {
                         airaSpeaking = false
@@ -621,7 +700,7 @@ class AiraCoreService : Service() {
                 }, 350L)
                 if (inBuf.isNotBlank()) {
                     val spoken = inBuf.toString().trim()
-                    if (spoken.length >= 6) db.logTurn("User", spoken)
+                    if (spoken.length >= 4) db.logTurn("User", spoken)
                     inBuf.clear()
                 }
                 if (outBuf.isNotBlank()) {

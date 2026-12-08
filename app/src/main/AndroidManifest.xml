@@ -48,6 +48,14 @@
         </activity>
 
         <activity
+            android:name=".WidgetVoiceTrampolineActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="" />
+
+        <activity
             android:name=".AiraAssistActivity"
             android:exported="true"
             android:excludeFromRecents="true"

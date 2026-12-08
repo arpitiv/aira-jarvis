@@ -3640,14 +3640,11 @@ $("btnMeet").onclick = async () => { window.trackAira?.("meet_aira_clicked");
   startRenderLoop();
   try { await loadVRM(CFG.vrmUrl || "/aira.vrm"); propIntroTimer = 3.8; const lf = getAiraLifeNow(); if (lf.arrival) setStageStatus(lf.arrival, true); } catch { setStageStatus("Could not load avatar"); }
   if (sfIsNativeCoreV2()) {
-    sfSyncKeyToNativeCore();
-    try { window.AiraJarvis.startNativeVoice(); } catch {}
-    $("callIntro")?.classList.remove("show");
-  } else {
-    try { await startMic(); } catch { toast("Allow microphone to talk with Aira"); }
-    await startCameraIfOn();
-    if (navigator.onLine) connectGeminiLive(); else { $("callIntro")?.classList.remove("show"); speakOfflineAlert(); }
+    try { window.AiraJarvis.stopNativeVoice(); } catch {}
   }
+  try { await startMic(); } catch { toast("Allow microphone to talk with Aira"); }
+  await startCameraIfOn();
+  if (navigator.onLine) connectGeminiLive(); else { $("callIntro")?.classList.remove("show"); speakOfflineAlert(); }
   sessionTranscript = [];
   bondInterval = setInterval(() => {
     if (stageActive && !isSleeping) LS.set("bond_mins", (Number(LS.get("bond_mins", 0)) || 0) + 0.5);

@@ -64,7 +64,10 @@ class AiraWidgetProvider : AppWidgetProvider() {
             }
 
             // ZERO-OPEN direct home-screen actions
-            rv.setOnClickPendingIntent(R.id.wBtnSpeak, broadcastPi(21, ACTION_W_TALK))
+            val talkIntent = Intent(ctx, WidgetVoiceTrampolineActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+            }
+            rv.setOnClickPendingIntent(R.id.wBtnSpeak, PendingIntent.getActivity(ctx, 21, talkIntent, piFlags))
             rv.setOnClickPendingIntent(R.id.wBtnShutdown, broadcastPi(22, ACTION_W_SHUTDOWN))
             rv.setOnClickPendingIntent(R.id.wBtnStudy, broadcastPi(23, ACTION_W_STUDY))
 

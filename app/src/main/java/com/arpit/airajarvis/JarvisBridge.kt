@@ -34,7 +34,7 @@ class JarvisBridge(
 
     @JavascriptInterface fun isJarvisApk(): Boolean = true
     @JavascriptInterface fun isNativeCoreV2(): Boolean = true
-    @JavascriptInterface fun getApkVersion(): String = "2.1.4-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
+    @JavascriptInterface fun getApkVersion(): String = "2.2.0-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
     @JavascriptInterface fun isGuardianActive(): Boolean = false
     @JavascriptInterface fun getLatencyMs(): Long = AiraCoreService.lastLatencyMs
     @JavascriptInterface fun isSafeMode(): Boolean = CrashGuard.isSafeMode(ctx)

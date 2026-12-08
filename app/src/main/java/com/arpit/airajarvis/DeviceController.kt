@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.provider.AlarmClock
@@ -156,5 +157,97 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
     fun getCurrentTime(): String {
         val fmt = SimpleDateFormat("hh:mm a, EEEE", Locale.getDefault())
         return "🕒 ${fmt.format(Date())}"
+    }
+
+    fun playYouTube(query: String): String {
+        val q = query.trim()
+        return try {
+            val yt = Intent(Intent.ACTION_SEARCH).apply {
+                setPackage("com.google.android.youtube")
+                putExtra("query", q)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            ctx.startActivity(yt)
+            "Searching YouTube for $q"
+        } catch (_: Exception) {
+            try {
+                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                ctx.startActivity(web)
+                "Opened YouTube for $q"
+            } catch (_: Exception) { "Could not open YouTube" }
+        }
+    }
+
+    fun playSpotify(query: String): String {
+        val q = query.trim()
+        return try {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(q))).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            ctx.startActivity(i)
+            "Searching Spotify for $q"
+        } catch (_: Exception) {
+            openAppByName("spotify")
+        }
+    }
+
+    fun googleSearch(query: String): String {
+        val q = query.trim()
+        return try {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            ctx.startActivity(i)
+            "Searching Google for $q"
+        } catch (_: Exception) { "Could not open search" }
+    }
+
+    fun dialNumber(phone: String): String {
+        val clean = phone.replace(Regex("[^0-9+]"), "")
+        return try {
+            val i = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            ctx.startActivity(i)
+            if (clean.isNotEmpty()) "Opening dialer for $clean" else "Opened phone dialer"
+        } catch (_: Exception) { "Could not open dialer" }
+    }
+
+    fun openWhatsAppMessage(phoneOrName: String, message: String): String {
+        val digits = phoneOrName.replace(Regex("[^0-9]"), "")
+        return try {
+            val i = if (digits.length >= 10) {
+                val full = if (digits.length == 10) "91$digits" else digits
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$full?text=" + Uri.encode(message)))
+            } else {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    setPackage("com.whatsapp")
+                    putExtra(Intent.EXTRA_TEXT, message)
+                }
+            }
+            i.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            ctx.startActivity(i)
+            "Opened WhatsApp with your message ready"
+        } catch (_: Exception) {
+            openAppByName("whatsapp")
+        }
+    }
+
+    fun openSettingsPanel(panel: String): String {
+        val p = panel.lowercase()
+        val action = when {
+            p.contains("wifi") || p.contains("internet") ->
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS
+            p.contains("blue") -> Settings.ACTION_BLUETOOTH_SETTINGS
+            p.contains("bright") || p.contains("display") -> Settings.ACTION_DISPLAY_SETTINGS
+            else -> Settings.ACTION_SETTINGS
+        }
+        return try {
+            ctx.startActivity(Intent(action).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+            "Opened $panel controls"
+        } catch (_: Exception) { "Could not open $panel settings" }
     }
 }
