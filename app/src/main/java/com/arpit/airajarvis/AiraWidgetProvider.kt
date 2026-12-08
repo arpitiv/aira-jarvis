@@ -43,7 +43,7 @@ class AiraWidgetProvider : AppWidgetProvider() {
             }
             rv.setTextViewText(R.id.wStatus, statusLine)
 
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val speakIntent = Intent(ctx, MainActivity::class.java).apply {
                 putExtra("aira_action", "speak")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -52,8 +52,8 @@ class AiraWidgetProvider : AppWidgetProvider() {
                 putExtra("aira_action", "meet3d")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
-            rv.setOnClickPendingIntent(R.id.wBtnSpeak, PendingIntent.getActivity(ctx, 11, speakIntent, flags))
-            rv.setOnClickPendingIntent(R.id.wBtnMeet, PendingIntent.getActivity(ctx, 12, meetIntent, flags))
+            rv.setOnClickPendingIntent(R.id.wBtnSpeak, PendingIntent.getActivity(ctx, 11, speakIntent, piFlags))
+            rv.setOnClickPendingIntent(R.id.wBtnMeet, PendingIntent.getActivity(ctx, 12, meetIntent, piFlags))
             mgr.updateAppWidget(id, rv)
         }
     }
