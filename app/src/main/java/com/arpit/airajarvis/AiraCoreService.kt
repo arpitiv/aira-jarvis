@@ -121,7 +121,7 @@ class AiraCoreService : Service() {
         isRunning = true
         db = AiraMemoryDb(this)
         oracle = PatternOracleEngine(db)
-        registry = VoiceCommandRegistry(this)
+        registry = VoiceCommandRegistry(LocalCommandRouter(this, DeviceController(this, null)))
         clipCache = AoedeClipCache(this)
         createNotifChannel()
 
@@ -466,8 +466,7 @@ class AiraCoreService : Service() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val recentCtx = db.getRecentHistory(4).joinToString(" | ") { "${it.first}: ${it.second}" }
                 val sysPrompt = db.buildUnifiedSystemPrompt(getNick()) +
-                    if (recentCtx.isNotBlank()) "
-Recent turns: $recentCtx" else ""
+                    if (recentCtx.isNotBlank()) " | Recent: $recentCtx" else ""
                 val setupObj = JSONObject().apply {
                     put("model", "models/$model")
                     put("generationConfig", JSONObject().apply {
