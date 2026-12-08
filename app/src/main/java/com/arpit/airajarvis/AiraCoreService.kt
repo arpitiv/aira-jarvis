@@ -333,7 +333,7 @@ class AiraCoreService : Service() {
         releaseAudioPlayer()
         playQueue.clear()
         val minBuf = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val smoothBuf = (minBuf * 4).coerceAtLeast(16384)
+        val smoothBuf = (minBuf * 2).coerceAtLeast(8192)
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -358,10 +358,13 @@ class AiraCoreService : Service() {
         playThread = Thread {
             while (playing && isLiveActive) {
                 try {
-                    val pcm = playQueue.poll(120, TimeUnit.MILLISECONDS)
+                    val pcm = playQueue.poll(140, TimeUnit.MILLISECONDS)
                     if (pcm != null && pcm.isNotEmpty()) {
                         airaSpeaking = true
                         audioTrack?.write(pcm, 0, pcm.size)
+                    } else if (airaSpeaking) {
+                        airaSpeaking = false
+                        emitState("listening", 0.15f, "", lastLatencyMs)
                     }
                 } catch (_: InterruptedException) {
                     break
@@ -420,7 +423,7 @@ class AiraCoreService : Service() {
                 val read = audioRecord?.read(chunk, 0, chunk.size) ?: 0
                 if (read > 0 && !isMuted && wsConnected) {
                     val rms = computeRms(chunk, read)
-                    if (airaSpeaking && rms < 0.18f) continue
+                    if (airaSpeaking && rms < 0.14f) continue
 
                     if (rms > 0.05f) {
                         lastActivityMs = System.currentTimeMillis()
@@ -468,20 +471,20 @@ class AiraCoreService : Service() {
         }
 
         val decls = JSONArray().apply {
-            put(decl("open_app", "Open any installed Android app by name (YouTube, WhatsApp, Instagram, Spotify, Chrome, Camera, etc.)", mapOf("app_name" to ("STRING" to "App name to open")), listOf("app_name")))
-            put(decl("play_youtube", "Search or play a video/song/lecture on YouTube", mapOf("query" to ("STRING" to "Search query or song/video title")), listOf("query")))
-            put(decl("play_spotify", "Search or play a song/artist on Spotify", mapOf("query" to ("STRING" to "Song or artist name")), listOf("query")))
-            put(decl("google_search", "Search anything on Google", mapOf("query" to ("STRING" to "Search query")), listOf("query")))
-            put(decl("make_call", "Open phone dialer for a phone number", mapOf("phone" to ("STRING" to "Phone number to dial")), listOf("phone")))
-            put(decl("send_whatsapp", "Open WhatsApp with a pre-filled message for a contact or number", mapOf("target" to ("STRING" to "Phone number or contact name"), "message" to ("STRING" to "Message text")), listOf("message")))
-            put(decl("set_flashlight", "Turn phone flashlight / torch ON or OFF", mapOf("on" to ("BOOLEAN" to "true for ON, false for OFF")), listOf("on")))
-            put(decl("set_volume", "Control device volume", mapOf("action" to ("STRING" to "up, down, mute, or max")), listOf("action")))
-            put(decl("set_alarm", "Set an Android alarm", mapOf("hour" to ("INTEGER" to "Hour 0-23"), "minute" to ("INTEGER" to "Minute 0-59"), "label" to ("STRING" to "Alarm label")), listOf("hour")))
-            put(decl("set_timer", "Set a countdown timer in minutes", mapOf("minutes" to ("INTEGER" to "Duration in minutes"), "label" to ("STRING" to "Timer label")), listOf("minutes")))
-            put(decl("toggle_dnd", "Turn Do Not Disturb / Study Focus ON or OFF", mapOf("on" to ("BOOLEAN" to "true for ON, false for OFF")), listOf("on")))
-            put(decl("open_settings_panel", "Open Wi-Fi, Bluetooth, or Brightness controls", mapOf("panel" to ("STRING" to "wifi, bluetooth, or brightness")), listOf("panel")))
-            put(decl("pilot_action", "Control the screen hands-free (Store build Accessibility): tap_text, type, scroll_down, scroll_up, back, home, recents, lock_screen, screenshot, read_screen", mapOf("action" to ("STRING" to "Action name"), "text" to ("STRING" to "Button text to tap or text to type")), listOf("action")))
-            put(decl("open_aira_screen", "Open an internal AIRA screen: meet3d, world, hub, privacy, study", mapOf("screen" to ("STRING" to "meet3d, world, hub, privacy, or study")), listOf("screen")))
+            put(decl("open_app", "Open Android app", mapOf("app_name" to ("STRING" to "App name")), listOf("app_name")))
+            put(decl("play_youtube", "Play/search YouTube", mapOf("query" to ("STRING" to "Query")), listOf("query")))
+            put(decl("play_spotify", "Play/search Spotify", mapOf("query" to ("STRING" to "Query")), listOf("query")))
+            put(decl("google_search", "Search Google", mapOf("query" to ("STRING" to "Query")), listOf("query")))
+            put(decl("make_call", "Dial phone number", mapOf("phone" to ("STRING" to "Number")), listOf("phone")))
+            put(decl("send_whatsapp", "Send WhatsApp msg", mapOf("target" to ("STRING" to "Name/number"), "message" to ("STRING" to "Text")), listOf("message")))
+            put(decl("set_flashlight", "Toggle torch", mapOf("on" to ("BOOLEAN" to "On/off")), listOf("on")))
+            put(decl("set_volume", "Volume up/down/mute/max", mapOf("action" to ("STRING" to "Action")), listOf("action")))
+            put(decl("set_alarm", "Set alarm", mapOf("hour" to ("INTEGER" to "0-23"), "minute" to ("INTEGER" to "0-59"), "label" to ("STRING" to "Label")), listOf("hour")))
+            put(decl("set_timer", "Set timer mins", mapOf("minutes" to ("INTEGER" to "Mins"), "label" to ("STRING" to "Label")), listOf("minutes")))
+            put(decl("toggle_dnd", "Toggle DND/Focus", mapOf("on" to ("BOOLEAN" to "On/off")), listOf("on")))
+            put(decl("open_settings_panel", "Open wifi/bluetooth/brightness", mapOf("panel" to ("STRING" to "Panel")), listOf("panel")))
+            put(decl("pilot_action", "Screen tap_text/type/scroll_down/scroll_up/back/home/recents/lock_screen/screenshot/read_screen", mapOf("action" to ("STRING" to "Action"), "text" to ("STRING" to "Text")), listOf("action")))
+            put(decl("open_aira_screen", "Open meet3d/world/hub/privacy/study", mapOf("screen" to ("STRING" to "Screen")), listOf("screen")))
         }
         return JSONArray().put(JSONObject().put("functionDeclarations", decls))
     }
@@ -546,8 +549,8 @@ class AiraCoreService : Service() {
                             put("disabled", false)
                             put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                             put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                            put("prefixPaddingMs", 250)
-                            put("silenceDurationMs", 260)
+                            put("prefixPaddingMs", 180)
+                            put("silenceDurationMs", 180)
                         })
                     })
                     put("contextWindowCompression", JSONObject().apply {
@@ -692,12 +695,10 @@ class AiraCoreService : Service() {
             }
 
             if (sc.optBoolean("turnComplete", false)) {
-                mainHandler.postDelayed({
-                    if (playQueue.isEmpty()) {
-                        airaSpeaking = false
-                        emitState("listening", 0.15f, "", lastLatencyMs)
-                    }
-                }, 350L)
+                if (playQueue.isEmpty()) {
+                    airaSpeaking = false
+                    emitState("listening", 0.15f, "", lastLatencyMs)
+                }
                 if (inBuf.isNotBlank()) {
                     val spoken = inBuf.toString().trim()
                     if (spoken.length >= 4) db.logTurn("User", spoken)
