@@ -1,4 +1,4 @@
-name: Build AIRA v2.1.0 (Safe + Power)
+name: Build AIRA v2.1.1 (Store + Direct)
 
 on:
   push:
@@ -31,21 +31,30 @@ jobs:
         with:
           gradle-version: '8.6'
 
-      - name: Build Both Safe and Power Release APKs
+      - name: Build Both Store and Direct Release APKs
         env:
           AIRA_KEYSTORE_PASS: ${{ secrets.AIRA_KEYSTORE_PASS }}
           AIRA_KEY_ALIAS: ${{ secrets.AIRA_KEY_ALIAS }}
           AIRA_KEY_PASS: ${{ secrets.AIRA_KEY_PASS }}
-        run: gradle assembleSafeRelease assemblePowerRelease --no-daemon
+        run: gradle assembleStoreRelease assembleDirectRelease --no-daemon
 
-      - name: Upload Play-Protect-Safe APK
+      - name: Package Bundled Web UI ZIP
+        run: zip -j aira-web-bundle.zip app/src/main/assets/aira_fallback.html
+
+      - name: Upload Store APK (Full App + Accessibility for Indus/Play/ADB)
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.1.0-SAFE-APK
-          path: app/build/outputs/apk/safe/release/app-safe-release.apk
+          name: AIRA-v2.1.1-STORE-APK
+          path: app/build/outputs/apk/store/release/app-store-release.apk
 
-      - name: Upload Full Phone Pilot Power APK (ADB / Store)
+      - name: Upload Direct APK (No Accessibility for WhatsApp/Link Share)
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.1.0-POWER-APK
-          path: app/build/outputs/apk/power/release/app-power-release.apk
+          name: AIRA-v2.1.1-DIRECT-APK
+          path: app/build/outputs/apk/direct/release/app-direct-release.apk
+
+      - name: Upload Web Fallback ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRA-v2.1.1-WEB-BUNDLE
+          path: aira-web-bundle.zip

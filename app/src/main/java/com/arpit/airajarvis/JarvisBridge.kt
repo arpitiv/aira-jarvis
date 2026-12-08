@@ -34,7 +34,7 @@ class JarvisBridge(
 
     @JavascriptInterface fun isJarvisApk(): Boolean = true
     @JavascriptInterface fun isNativeCoreV2(): Boolean = true
-    @JavascriptInterface fun getApkVersion(): String = "2.1.0-" + (if (BuildConfig.IS_POWER_BUILD) "power" else "safe")
+    @JavascriptInterface fun getApkVersion(): String = "2.1.1-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
     @JavascriptInterface fun isGuardianActive(): Boolean = false
     @JavascriptInterface fun getLatencyMs(): Long = AiraCoreService.lastLatencyMs
     @JavascriptInterface fun isSafeMode(): Boolean = CrashGuard.isSafeMode(ctx)
@@ -50,6 +50,7 @@ class JarvisBridge(
             ctx.startActivity(Intent(ctx, EmergencyRescueActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
         }
     }
+    @JavascriptInterface fun openPilotDisclosure(): String = PilotBridge.openAccessibilitySetup(ctx)
     @JavascriptInterface fun runPilotSelfTest(): String = PilotBridge.runSelfTest(ctx)
     @JavascriptInterface fun runPilotAction(action: String, arg: String): String = PilotBridge.runPilotAction(action, arg)
 

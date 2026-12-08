@@ -200,7 +200,8 @@ class AiraCoreService : Service() {
             put("status", status)
             put("label", label)
             put("checks", checks)
-            put("isPowerBuild", PilotBridge.isPowerFlavor())
+            put("isStoreBuild", PilotBridge.isStoreFlavor())
+            put("isPowerBuild", PilotBridge.isStoreFlavor())
             put("pilotRunning", PilotBridge.isPilotRunning())
         }.toString()
     }

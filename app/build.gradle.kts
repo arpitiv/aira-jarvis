@@ -13,8 +13,8 @@ android {
         applicationId = "com.arpit.airajarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.1.0"
+        versionCode = 10
+        versionName = "2.1.1"
     }
 
     buildFeatures {
@@ -23,13 +23,13 @@ android {
 
     flavorDimensions += "mode"
     productFlavors {
-        create("safe") {
+        create("store") {
             dimension = "mode"
-            buildConfigField("boolean", "IS_POWER_BUILD", "false")
+            buildConfigField("boolean", "IS_STORE_BUILD", "true")
         }
-        create("power") {
+        create("direct") {
             dimension = "mode"
-            buildConfigField("boolean", "IS_POWER_BUILD", "true")
+            buildConfigField("boolean", "IS_STORE_BUILD", "false")
         }
     }
 
