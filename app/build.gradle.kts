@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,8 +13,20 @@ android {
         applicationId = "com.arpit.airajarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.1.0"
+        versionCode = 8
+        versionName = "2.0.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ks = File(rootDir, "aira-release.jks")
+            if (ks.exists() && !System.getenv("AIRA_KEYSTORE_PASS").isNullOrBlank()) {
+                storeFile = ks
+                storePassword = System.getenv("AIRA_KEYSTORE_PASS")
+                keyAlias = System.getenv("AIRA_KEY_ALIAS") ?: "aira"
+                keyPassword = System.getenv("AIRA_KEY_PASS") ?: System.getenv("AIRA_KEYSTORE_PASS")
+            }
+        }
     }
 
     buildTypes {
@@ -23,7 +37,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            val ks = File(rootDir, "aira-release.jks")
+            signingConfig = if (ks.exists() && !System.getenv("AIRA_KEYSTORE_PASS").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false
@@ -44,4 +63,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

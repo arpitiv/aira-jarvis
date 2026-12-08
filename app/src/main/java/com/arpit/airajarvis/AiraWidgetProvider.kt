@@ -25,7 +25,7 @@ class AiraWidgetProvider : AppWidgetProvider() {
         private fun updateWidget(ctx: Context, mgr: AppWidgetManager, id: Int) {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_aira)
             val paused = PrivacyPrefs.isGhostModeActive(ctx)
-            rv.setTextViewText(R.id.wStatus, if (paused) "GHOST MODE" else "ONLINE · 0MS")
+            val lat = AiraCoreService.lastLatencyMs; val st = when { paused -> "GHOST MODE"; AiraCoreService.isLiveActive -> "LIVE · ${lat}MS"; lat > 0 -> "READY · ${lat}MS"; else -> "ONLINE · 0MS" }; rv.setTextViewText(R.id.wStatus, st)
             rv.setTextViewText(R.id.wBtnGhost, if (paused) "▶" else "⏸")
 
             val speakIntent = Intent(ctx, MainActivity::class.java).apply {

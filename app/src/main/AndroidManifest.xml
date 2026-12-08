@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
@@ -22,10 +26,11 @@
     </queries>
 
     <application
+        android:name=".AiraApp"
         android:allowBackup="false"
         android:label="AIRA"
-        android:icon="@mipmap/ic_aira_logo"
-        android:roundIcon="@mipmap/ic_aira_logo"
+        android:icon="@mipmap/ic_aira_adaptive"
+        android:roundIcon="@mipmap/ic_aira_adaptive"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.AiraJarvis">
@@ -43,12 +48,28 @@
         </activity>
 
         <activity
+            android:name=".AiraAssistActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".FakeCallActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
+
+        <service
+            android:name=".AiraCoreService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
 
         <service
             android:name=".AiraTileService"
@@ -73,6 +94,10 @@
                 android:name="android.service.wallpaper"
                 android:resource="@xml/aira_wallpaper" />
         </service>
+
+        <receiver
+            android:name=".AiraReminderReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".AiraWidgetProvider"

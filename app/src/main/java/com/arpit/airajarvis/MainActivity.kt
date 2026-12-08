@@ -7,6 +7,8 @@ import android.app.AlertDialog
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -15,6 +17,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.View
@@ -46,6 +49,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusPill: TextView
     private lateinit var ctrl: DeviceController
     private lateinit var router: LocalCommandRouter
+    private var coreService: AiraCoreService? = null
+    private var coreBound = false
+    private val coreConn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val b = service as? AiraCoreService.LocalBinder ?: return
+            coreService = b.getService()
+            coreBound = true
+            coreService?.setStateListener(object : AiraCoreService.CoreStateListener {
+                override fun onStateUpdate(state: String, amplitude: Float, caption: String, latencyMs: Long, uiTrigger: String) {
+                    val safeCap = caption.replace("\\", "\\\\").replace("'", "\\'").replace("
+", " ")
+                    val js = "window.__airaNativeState && window.__airaNativeState('$state', $amplitude, '$safeCap', $latencyMs, '$uiTrigger');"
+                    try { webView.evaluateJavascript(js, null) } catch (_: Exception) {}
+                }
+            })
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            coreBound = false
+            coreService = null
+        }
+    }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -97,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         ctrl = DeviceController(this, window)
         router = LocalCommandRouter(this, ctrl)
 
+        bindService(Intent(this, AiraCoreService::class.java), coreConn, Context.BIND_AUTO_CREATE)
         initNativeTts()
         requestBasicPermissions()
         setupWebView()
@@ -238,6 +263,7 @@ class MainActivity : AppCompatActivity() {
                 ctx = this,
                 router = router,
                 scope = scope,
+                coreProvider = { coreService },
                 onStatus = { msg -> showStatus(msg) },
                 onSpeak = { txt -> speakNative(txt) },
                 onMuteBeep = { muteBeepBriefly() },
@@ -245,6 +271,25 @@ class MainActivity : AppCompatActivity() {
                 onOpenPrivacy = { showPrivacyControlCenter() },
                 onOpenExternal = { url -> openInExternalBrowser(url) },
                 onOpenWallpaper = { openLiveWallpaperPicker() },
+                onOpenAppSettings = {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {}
+                },
+                onOpenBatteryWhitelist = {
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                        try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+                    }
+                },
+                onOpenAssistantSettings = {
+                    try {
+                        startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                    } catch (_: Exception) {
+                        try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+                    }
+                },
                 onGhostChanged = { on ->
                     PrivacyPrefs.setGhostMode(this, on, 0L)
                     AiraWidgetProvider.refreshAll(this)
@@ -254,10 +299,16 @@ class MainActivity : AppCompatActivity() {
         )
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
+                if (failingUrl?.startsWith("https://aira-ai") == true) {
+                    CrashGuard.recordError(this@MainActivity, "Remote UI offline — loading bundled fallback")
+                    view?.loadUrl("file:///android_asset/aira_fallback.html")
+                }
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
                 val host = request.url?.host?.lowercase() ?: ""
-                if (host.contains("aira-ai") && host.endsWith("pages.dev")) {
+                if ((host.contains("aira-ai") && host.endsWith("pages.dev")) || url.startsWith("file:///android_asset/")) {
                     return false
                 }
                 openInExternalBrowser(url)
@@ -279,11 +330,12 @@ class MainActivity : AppCompatActivity() {
                 filePathCallback = callback
                 val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "image/*"
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf"))
                     putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
                 return try {
-                    fileChooserLauncher.launch(Intent.createChooser(pick, "Select Photo(s)"))
+                    fileChooserLauncher.launch(Intent.createChooser(pick, "Select Photos or PDF"))
                     true
                 } catch (_: Exception) {
                     filePathCallback = null
@@ -366,6 +418,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (coreBound) { coreService?.setStateListener(null); try { unbindService(coreConn) } catch (_: Exception) {}; coreBound = false }
         tts?.stop()
         tts?.shutdown()
         scope.cancel()

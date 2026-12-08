@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Violet Ring -->
+    <path
+        android:strokeColor="#7C4DFF"
+        android:strokeWidth="2.4"
+        android:strokeAlpha="0.88"
+        android:pathData="M54,18 A36,36 0 1,1 53.9,18" />
+    <!-- Cyan Arc Ring -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:pathData="M26,46 A29,29 0 0,1 82,46 M82,62 A29,29 0 0,1 26,62" />
+    <!-- White Crossbar-less Geometric Letter A -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,30 L38,74 M54,30 L70,74" />
+    <!-- Cyan Core Dot (r=6.5) as Crossbar -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,53.5 A6.5,6.5 0 1,1 53.99,53.5 Z" />
+</vector>
