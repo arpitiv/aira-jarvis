@@ -44,6 +44,10 @@ object CrashGuard {
     fun isSafeMode(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean("safe_mode", false)
 
+    fun forceSafeMode(ctx: Context) {
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean("safe_mode", true).apply()
+    }
+
     fun clearSafeMode(ctx: Context) {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
             .putBoolean("safe_mode", false)

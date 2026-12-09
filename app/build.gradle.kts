@@ -13,8 +13,8 @@ android {
         applicationId = "com.arpit.airajarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.2.2"
+        versionCode = 18
+        versionName = "2.4.0"
     }
 
     buildFeatures {
@@ -81,4 +81,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("ai.picovoice:porcupine-android:3.0.2")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

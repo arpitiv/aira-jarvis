@@ -34,12 +34,15 @@ class JarvisBridge(
 
     @JavascriptInterface fun isJarvisApk(): Boolean = true
     @JavascriptInterface fun isNativeCoreV2(): Boolean = true
-    @JavascriptInterface fun getApkVersion(): String = "2.2.2-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
+    @JavascriptInterface fun getApkVersion(): String = "2.4.0-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
     @JavascriptInterface fun isGuardianActive(): Boolean = false
     @JavascriptInterface fun getLatencyMs(): Long = AiraCoreService.lastLatencyMs
     @JavascriptInterface fun isSafeMode(): Boolean = CrashGuard.isSafeMode(ctx)
     @JavascriptInterface fun getFeatureFlagsJson(): String = FeatureFlags.toJson(ctx)
-    @JavascriptInterface fun setFeatureFlag(key: String, on: Boolean) { FeatureFlags.setEnabled(ctx, key, on) }
+    @JavascriptInterface fun setFeatureFlag(key: String, on: Boolean) {
+        FeatureFlags.setEnabled(ctx, key, on)
+        if (key == "proactive_checkin") ProactiveCheckinWorker.syncSchedule(ctx, on)
+    }
     @JavascriptInterface fun getRecentErrorsJson(): String = CrashGuard.getRecentErrorsJson(ctx)
     @JavascriptInterface fun runSelfTestJson(): String = coreProvider()?.runSelfTestJson() ?: "{}"
     @JavascriptInterface fun playAoedeAck(id: String): Boolean = coreProvider()?.clipCache?.playOrHaptic(id) ?: false
@@ -93,6 +96,38 @@ class JarvisBridge(
     @JavascriptInterface
     fun exportPatternJson(): String = coreProvider()?.db?.exportAllAsJson() ?: "{}"
 
+    @JavascriptInterface fun getProfileJson(): String = coreProvider()?.db?.getProfileJson() ?: "{}"
+    @JavascriptInterface fun saveProfileJson(json: String) { coreProvider()?.db?.saveProfileJson(json) }
+    @JavascriptInterface fun getAllMemoriesJson(): String = coreProvider()?.db?.getAllMemoriesJson() ?: "[]"
+    @JavascriptInterface fun saveMemoryItem(category: String, key: String, value: String): Boolean = coreProvider()?.db?.saveMemory(category, key, value) ?: false
+    @JavascriptInterface fun updateMemoryItem(id: Long, category: String, key: String, value: String): Boolean = coreProvider()?.db?.updateMemoryById(id, category, key, value) ?: false
+    @JavascriptInterface fun deleteMemoryItem(id: Long) { coreProvider()?.db?.deleteMemoryById(id) }
+    @JavascriptInterface fun deleteAllMemories() { coreProvider()?.db?.deleteAllMemories() }
+    @JavascriptInterface fun getMemoryCount(): Int = coreProvider()?.db?.getMemoryCount() ?: 0
+    @JavascriptInterface fun extractMemoryCandidateJson(text: String): String = coreProvider()?.db?.extractCandidateMemoryJson(text) ?: ""
+    @JavascriptInterface fun getDeviceContextJson(): String = DeviceContextEngine.toJson(ctx)
+    @JavascriptInterface fun getPhoneHealthJson(): String = PhoneHealthGuardian.captureMetricsJson(ctx)
+    @JavascriptInterface fun evaluatePhoneHealth(): String = PhoneHealthGuardian.evaluateAndThrottleIfNeeded(ctx)
+    @JavascriptInterface fun enterSafeMode() { PhoneHealthGuardian.triggerSafeMode(ctx) }
+    @JavascriptInterface fun getWakePreset(): String = FeatureFlags.getWakePreset(ctx)
+    @JavascriptInterface fun setWakePreset(preset: String) { FeatureFlags.setWakePreset(ctx, preset) }
+    @JavascriptInterface fun getActiveScheduleJson(): String = ActiveScheduleManager.getScheduleJson(ctx)
+    @JavascriptInterface fun saveActiveScheduleJson(json: String) { ActiveScheduleManager.saveScheduleJson(ctx, json) }
+    @JavascriptInterface fun isInShutdownWindow(): Boolean = ActiveScheduleManager.isInShutdownWindow(ctx)
+    @JavascriptInterface fun getAutonomyStateJson(): String = DecisionEngine.getAutonomyStateJson(ctx)
+    @JavascriptInterface fun setAutonomyBehaviour(key: String, on: Boolean) { DecisionEngine.setBehaviourEnabled(ctx, key, on) }
+    @JavascriptInterface fun setAutonomyDailyCap(cap: Int) { DecisionEngine.setDailyCap(ctx, cap) }
+    @JavascriptInterface fun recordDecisionOutcome(key: String, outcome: String): String = DecisionEngine.recordOutcomeJson(ctx, key, outcome)
+    @JavascriptInterface fun snoozeProactive(mins: Int): String = DecisionEngine.snoozeForMinutes(ctx, mins)
+    @JavascriptInterface fun stageDelegatedCall(recipient: String, phone: String, triggerAtMs: Long, message: String): String = TaskDelegationManager.stageCallTask(ctx, recipient, phone, triggerAtMs, message)
+    @JavascriptInterface fun confirmDelegatedCall(): String = TaskDelegationManager.confirmStagedTask(ctx)
+    @JavascriptInterface fun cancelDelegatedCall(query: String): String = TaskDelegationManager.cancelTaskByRecipientOrId(ctx, query)
+    @JavascriptInterface fun listDelegatedCallsJson(): String = TaskDelegationManager.listTasksJson(ctx)
+    @JavascriptInterface fun getStudentPackDashboardJson(examDateIso: String): String = StudentPackManager.getDashboardJson(ctx, examDateIso)
+    @JavascriptInterface fun upsertStudentChapter(subject: String, chapter: String, status: String): String = StudentPackManager.upsertChapter(ctx, subject, chapter, status)
+    @JavascriptInterface fun logStudentMockTest(title: String, score: Double, maxScore: Double, accuracyPct: Int, errorType: String): String = StudentPackManager.logMockTest(ctx, title, score, maxScore, accuracyPct, errorType)
+    @JavascriptInterface fun setStudentHintsFirst(on: Boolean) { StudentPackManager.setHintsFirstMode(ctx, on) }
+
     @JavascriptInterface
     fun deletePatternData() {
         coreProvider()?.db?.deleteAllPatternData()
@@ -129,6 +164,13 @@ class JarvisBridge(
 
     @JavascriptInterface fun speak(text: String) { scope.launch(Dispatchers.Main) { onSpeak(text) } }
     @JavascriptInterface fun muteBeepBriefly() { scope.launch(Dispatchers.Main) { onMuteBeep() } }
+    @JavascriptInterface fun scheduleReminder(minutes: Int, label: String): String = AiraReminderScheduler.scheduleInMinutes(ctx, minutes, label)
+    @JavascriptInterface fun getNextReminderSummary(): String = AiraReminderScheduler.getNextReminderSummary(ctx)
+    @JavascriptInterface fun syncWidgetWeather(weatherLine: String) {
+        ctx.getSharedPreferences("aira_widget_cache", Context.MODE_PRIVATE).edit()
+            .putString("weather_line", weatherLine.take(24)).apply()
+        AiraWidgetProvider.refreshAll(ctx)
+    }
     @JavascriptInterface fun openLiveWallpaper() { scope.launch(Dispatchers.Main) { onOpenWallpaper() } }
 
     @JavascriptInterface

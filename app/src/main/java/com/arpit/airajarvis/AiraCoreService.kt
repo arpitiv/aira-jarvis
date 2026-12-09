@@ -45,10 +45,10 @@ class AiraCoreService : Service() {
         const val ACTION_MUTE = "com.arpit.airajarvis.CORE_MUTE"
         const val ACTION_STOP = "com.arpit.airajarvis.CORE_STOP"
         const val ACTION_SHUTDOWN_ALL = "com.arpit.airajarvis.CORE_SHUTDOWN_ALL"
+        const val ACTION_TEXT_TURN = "com.arpit.airajarvis.CORE_TEXT_TURN"
 
         private val LIVE_MODELS = listOf(
             "gemini-2.5-flash-native-audio-preview-12-2025",
-            "gemini-live-2.5-flash-native-audio",
             "gemini-2.5-flash-native-audio-preview-09-2025"
         )
 
@@ -126,11 +126,16 @@ class AiraCoreService : Service() {
 
         val picoKey = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("pico_key", "") ?: ""
         porcupine = PorcupineWakeManager(this) {
-            mainHandler.post { if (!isLiveActive) startLiveSession() }
+            mainHandler.post {
+                if (!isLiveActive && !PrivacyPrefs.isGhostModeActive(this) && !ActiveScheduleManager.isInShutdownWindow(this)) {
+                    startLiveSession()
+                }
+            }
         }
         if (picoKey.isNotBlank() && FeatureFlags.isEnabled(this, "wake_word")) {
             porcupine?.start(picoKey)
         }
+        ProactiveCheckinWorker.syncSchedule(this, FeatureFlags.isEnabled(this, "proactive_checkin"))
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -147,6 +152,13 @@ class AiraCoreService : Service() {
                     emitState("speaking", 0.6f, rem, lastLatencyMs)
                 } else {
                     startLiveSession()
+                }
+            }
+            ACTION_TEXT_TURN -> {
+                val txt = intent.getStringExtra("text_turn") ?: ""
+                if (txt.isNotBlank()) {
+                    if (!isLiveActive) startLiveSession()
+                    mainHandler.postDelayed({ sendTextTurn(txt) }, 450L)
                 }
             }
             ACTION_MUTE -> toggleMute()
@@ -187,7 +199,7 @@ class AiraCoreService : Service() {
     }
 
     fun getApiKey(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("api_key", "") ?: ""
-    fun getNick(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("nick", "Arpit") ?: "Arpit"
+    fun getNick(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("nick", "Friend") ?: "Friend"
 
     fun runSelfTestJson(): String {
         val checks = JSONArray()
@@ -475,7 +487,7 @@ class AiraCoreService : Service() {
             put(decl("play_youtube", "Play/search YouTube", mapOf("query" to ("STRING" to "Query")), listOf("query")))
             put(decl("play_spotify", "Play/search Spotify", mapOf("query" to ("STRING" to "Query")), listOf("query")))
             put(decl("google_search", "Search Google", mapOf("query" to ("STRING" to "Query")), listOf("query")))
-            put(decl("make_call", "Dial phone number", mapOf("phone" to ("STRING" to "Number")), listOf("phone")))
+            put(decl("make_call", "Call a contact name or phone number", mapOf("phone" to ("STRING" to "Contact name or number")), listOf("phone")))
             put(decl("send_whatsapp", "Send WhatsApp msg", mapOf("target" to ("STRING" to "Name/number"), "message" to ("STRING" to "Text")), listOf("message")))
             put(decl("set_flashlight", "Toggle torch", mapOf("on" to ("BOOLEAN" to "On/off")), listOf("on")))
             put(decl("set_volume", "Volume up/down/mute/max", mapOf("action" to ("STRING" to "Action")), listOf("action")))

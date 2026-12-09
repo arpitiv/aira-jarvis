@@ -4563,7 +4563,7 @@ function openVedicAstroPanel() {
     <div class="sf-card" style="border-color:rgba(168,85,247,.42);background:linear-gradient(155deg,rgba(88,28,135,.18),rgba(6,13,26,.95))">
       <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#e9d5ff;margin-bottom:6px">✋ LIVE PALM LINE SCANNER (HAST-REKHA)</div>
       <div style="font-size:11px;color:#cbd5e1;margin-bottom:8px">Upload or click a clear photo of your palm — AIRA reads Heart, Head, Life &amp; Fate lines instantly!</div>
-      <input id="sfPalmIn" type="file" accept="image/*" style="width:100%!important;font-size:11px;margin-bottom:8px!important;color:#cbd5e1">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input id="sfPalmIn" type="file" accept="image/*" style="flex:1!important;min-width:0!important;font-size:11px;color:#cbd5e1"><button type="button" class="sf-chip" onclick="window._sfSnapCameraInto('sfPalmIn')">📷 CAMERA</button></div>
       <button id="sfPalmGo" class="sf-btn">✋ READ MY PALM LINES</button>
     </div>
 
@@ -4932,7 +4932,7 @@ function openStudyScannerPanel() {
     <div class="sf-card" style="border-color:rgba(0,229,255,.35)">
       <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#67e8f9;margin-bottom:6px">ZERO-MISS EXTRACTOR (UP TO 20 PHOTOS OR FULL PDF)</div>
       <div style="font-size:11px;color:#cbd5e1;margin-bottom:8px">Select up to <b>20 notebook/book photos</b> OR upload a <b>PDF chapter</b> — AIRA extracts every formula, date &amp; key point without missing a single detail!</div>
-      <input id="sfStudyIn" type="file" accept="image/*,application/pdf" multiple style="width:100%!important;font-size:11px;margin-bottom:9px!important;color:#cbd5e1">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input id="sfStudyIn" type="file" accept="image/*,application/pdf" multiple style="flex:1!important;min-width:0!important;font-size:11px;color:#cbd5e1"><button type="button" class="sf-chip" onclick="window._sfSnapCameraInto('sfStudyIn')">📷 CAMERA</button></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
         <button id="sfStudyGo" class="sf-btn">✦ EXTRACT NOTES</button>
         <button id="sfStudyViva" class="sf-btn sec">🎙️ VOICE VIVA</button>
@@ -5054,7 +5054,7 @@ function openLookMirrorPanel() {
   openSfPanel("👁️ DAILY LOOK & VIBE MIRROR", `
     <div class="sf-card" style="border-color:rgba(0,229,255,.38)">
       <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#67e8f9;margin-bottom:6px">3-SECOND AI STYLE &amp; ENERGY CHECK</div>
-      <input id="sfLookIn" type="file" accept="image/*" style="width:100%!important;font-size:11px;margin-bottom:8px!important;color:#cbd5e1">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input id="sfLookIn" type="file" accept="image/*" style="flex:1!important;min-width:0!important;font-size:11px;color:#cbd5e1"><button type="button" class="sf-chip" onclick="window._sfSnapCameraInto('sfLookIn')">📷 CAMERA</button></div>
       <button id="sfLookGo" class="sf-btn">👁️ SCAN MY LOOK &amp; VIBE</button>
     </div>
     <div id="sfLookOut" class="sf-card" style="display:none;font-size:11.5px;line-height:1.55;color:#e2e8f0;white-space:pre-wrap"></div>
@@ -5288,11 +5288,30 @@ if ($("sfNodeGuardian")) {
           <button id="sfSosSave" class="sf-chip">SAVE</button>
           <button id="sfSosTest" class="sf-chip" style="border-color:rgba(244,63,94,.6)!important;color:#fda4af!important">TEST SOS</button>
         </div>
-        <div style="font-family:'JetBrains Mono',monospace;font-size:8.5px;color:#67e8f9;margin-bottom:5px">🎙️ PORCUPINE WAKE-WORD (FREE PICOVOICE KEY)</div>
-        <div style="display:flex;gap:6px">
-          <input id="sfPicoKey" class="sf-in" type="password" placeholder="Picovoice AccessKey (for Jarvis/Aira wake)" value="${String(LS.get("sf_pico_key", "")).replace(/"/g, "&quot;")}" style="flex:1!important;width:0!important">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:8.5px;color:#67e8f9">🎙️ PORCUPINE WAKE-WORD (FREE KEY)</div>
+          <button id="sfPicoGetKey" class="sf-chip" style="padding:3px 7px!important;font-size:8.5px!important">GET KEY ↗</button>
+        </div>
+        <div style="display:flex;gap:5px;margin-bottom:8px">
+          <input id="sfPicoKey" class="sf-in" type="password" placeholder="Paste Picovoice AccessKey (not 'Aira')" value="${String(LS.get("sf_pico_key", "")).replace(/"/g, "&quot;")}" style="flex:1!important;width:0!important">
+          <button id="sfPicoPaste" class="sf-chip">📋</button>
           <button id="sfPicoSave" class="sf-chip">SAVE</button>
         </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 9px;background:rgba(15,23,42,.6);border:1px solid rgba(56,189,248,.22);border-radius:10px;margin-bottom:8px">
+          <div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#e0f2fe">🤖 SCREEN CONTROL (PHONE PILOT)</div>
+            <div style="font-size:9.5px;color:#94a3b8">Tap, scroll, type, screenshot &amp; lock (Store build)</div>
+          </div>
+          <input id="sfPilotToggle" type="checkbox" style="width:18px;height:18px;accent-color:#00e5ff">
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 9px;background:rgba(15,23,42,.6);border:1px solid rgba(56,189,248,.22);border-radius:10px;margin-bottom:8px">
+          <div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#e0f2fe">📞 PROACTIVE AIRA CHECK-IN</div>
+            <div style="font-size:9.5px;color:#94a3b8">AIRA checks in if you drift from study/routine</div>
+          </div>
+          <input id="sfProactiveToggle" type="checkbox" style="width:18px;height:18px;accent-color:#00e5ff">
+        </div>
+        <button id="sfResetAllDataBtn" class="sf-btn sec" style="border-color:rgba(244,63,94,.55)!important;color:#fda4af!important">🗑 RESET ALL AIRA DATA</button>
       </div>` : "";
 
     const bugHtml = sfIsFounder() ? `
@@ -5345,11 +5364,58 @@ if ($("sfNodeGuardian")) {
     if ($("sfSosTest")) $("sfSosTest").onclick = () => {
       try { window.AiraJarvis.testEmergencyRescue(); } catch { toast("Available in v2.1 APK"); }
     };
+    if ($("sfPicoGetKey")) $("sfPicoGetKey").onclick = () => {
+      try { window.AiraJarvis.openExternalUrl("https://console.picovoice.ai/"); } catch { window.open("https://console.picovoice.ai/", "_blank"); }
+    };
+    if ($("sfPicoPaste")) $("sfPicoPaste").onclick = async () => {
+      let clip = "";
+      try { clip = window.AiraJarvis?.getClipboardText?.() || ""; } catch {}
+      if (!clip && navigator.clipboard?.readText) { try { clip = await navigator.clipboard.readText(); } catch {} }
+      if (clip && $("sfPicoKey")) { $("sfPicoKey").value = clip.trim(); toast("Key pasted — tap SAVE"); }
+      else toast("Clipboard empty — copy AccessKey first");
+    };
     if ($("sfPicoSave")) $("sfPicoSave").onclick = () => {
       const k = $("sfPicoKey").value.trim();
+      if (k.toLowerCase() === "aira" || k.toLowerCase() === "jarvis") { toast("Tap GET KEY ↗ — paste AccessKey, not 'Aira'"); return; }
       LS.set("sf_pico_key", k);
       try { window.AiraJarvis.savePorcupineKey(k); } catch {}
-      toast("Porcupine Wake-Word key saved!");
+      toast(k ? "Porcupine AccessKey saved!" : "Wake-word key cleared");
+    };
+    if ($("sfPilotToggle")) {
+      try {
+        const fl = JSON.parse(window.AiraJarvis?.getFeatureFlagsJson?.() || "{}");
+        $("sfPilotToggle").checked = Boolean(fl.accessibility_pilot);
+      } catch {}
+      $("sfPilotToggle").onchange = () => {
+        const on = $("sfPilotToggle").checked;
+        try { window.AiraJarvis?.setFeatureFlag?.("accessibility_pilot", on); } catch {}
+        if (on && window.AiraJarvis?.openPilotDisclosure) {
+          try {
+            const st = JSON.parse(window.AiraJarvis.runSelfTestJson() || "{}");
+            if (st.isStoreBuild && !st.pilotRunning) window.AiraJarvis.openPilotDisclosure();
+          } catch {}
+        }
+        toast(on ? "Phone Pilot enabled" : "Phone Pilot disabled");
+      };
+    }
+    if ($("sfProactiveToggle")) {
+      try {
+        const fl = JSON.parse(window.AiraJarvis?.getFeatureFlagsJson?.() || "{}");
+        $("sfProactiveToggle").checked = Boolean(fl.proactive_checkin);
+      } catch {}
+      $("sfProactiveToggle").onchange = () => {
+        const on = $("sfProactiveToggle").checked;
+        try { window.AiraJarvis?.setFeatureFlag?.("proactive_checkin", on); } catch {}
+        toast(on ? "Proactive AIRA Check-In enabled" : "Proactive Check-In disabled");
+      };
+    }
+    if ($("sfResetAllDataBtn")) $("sfResetAllDataBtn").onclick = () => {
+      if (!confirm("Delete ALL AIRA memories, habit patterns, diary & saved keys on this phone?")) return;
+      try { window.AiraJarvis?.deletePatternData?.(); } catch {}
+      try { window.AiraJarvis?.savePorcupineKey?.(""); } catch {}
+      try { localStorage.clear(); } catch {}
+      toast("All AIRA data wiped! Reloading…");
+      setTimeout(() => location.reload(), 650);
     };
   };
 }
@@ -5417,7 +5483,35 @@ setTimeout(() => {
 
 
 // ==================== v27.0 FINAL: 1.8s BOOT, GESTURES, 60FPS LIFE MAP, PARALLEL WORLD & DEBUG ====================
-const UI_VERSION_LABEL = "UI v28.0";
+const UI_VERSION_LABEL = "UI v30.1";
+
+window._sfSnapCameraInto = function(targetId) {
+  let c = document.getElementById("_sfCamSnapIn");
+  if (!c) {
+    c = document.createElement("input");
+    c.id = "_sfCamSnapIn";
+    c.type = "file";
+    c.accept = "image/*";
+    c.setAttribute("capture", "environment");
+    c.style.display = "none";
+    document.body.appendChild(c);
+  }
+  c.value = "";
+  c.onchange = () => {
+    const tgt = document.getElementById(targetId);
+    if (!tgt || !c.files || !c.files.length) return;
+    try {
+      const dt = new DataTransfer();
+      for (const f of (tgt.files || [])) dt.items.add(f);
+      for (const f of c.files) dt.items.add(f);
+      tgt.files = dt.files;
+      tgt.dispatchEvent(new Event("change", { bubbles: true }));
+      toast("📷 Photo captured!");
+    } catch { toast("Camera photo ready"); }
+  };
+  c.click();
+};
+
 
 // 1.8s Animated Logo Boot Splash
 setTimeout(() => {
@@ -5492,88 +5586,83 @@ let sfActiveAgentIdx = -1; // 0=Strategist, 1=Realist, 2=Habit Coach, 3=Risk Gua
     rdr = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, powerPreference: "high-performance" });
   } catch { return; }
   rdr.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  rdr.setClearColor(0x050a14, 1);
+  rdr.setClearColor(0x02050c, 1);
 
   const scn = new THREE.Scene();
-  scn.fog = new THREE.FogExp2(0x050a14, 0.085);
-  const cam = new THREE.PerspectiveCamera(44, 1.5, 0.1, 60);
-  cam.position.set(0, 3.6, 7.2);
-  const camLook = new THREE.Vector3(0, 0.6, 0);
-  const camTgtPos = new THREE.Vector3(0, 3.6, 7.2);
-  const camTgtLook = new THREE.Vector3(0, 0.6, 0);
+  scn.fog = new THREE.FogExp2(0x02050c, 0.075);
+  const cam = new THREE.PerspectiveCamera(42, 1.5, 0.1, 60);
+  cam.position.set(0, 2.4, 6.6);
+  const camLook = new THREE.Vector3(0, 0.7, 0);
+  const camTgtPos = new THREE.Vector3(0, 2.4, 6.6);
+  const camTgtLook = new THREE.Vector3(0, 0.7, 0);
 
-  // Dark holographic grid terrain
-  const grid = new THREE.GridHelper(16, 24, 0x00e5ff, 0x0f2544);
-  grid.position.y = 0;
+  // Subtle dark Stark floor grid
+  const grid = new THREE.GridHelper(18, 28, 0x0c4a6e, 0x071526);
+  grid.position.y = -0.9;
   scn.add(grid);
 
-  // 1. Study = Glowing Cyan 3D Prism Tower
-  const studyGeo = new THREE.CylinderGeometry(0.42, 0.58, 1.0, 6);
-  studyGeo.translate(0, 0.5, 0);
-  const studyMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, wireframe: false, transparent: true, opacity: 0.72 });
-  const studyTower = new THREE.Mesh(studyGeo, studyMat);
-  studyTower.position.set(-2.2, 0, -0.4);
-  const studyWire = new THREE.Mesh(studyGeo, new THREE.MeshBasicMaterial({ color: 0xa5f3fc, wireframe: true, transparent: true, opacity: 0.55 }));
-  studyTower.add(studyWire);
-  scn.add(studyTower);
-
-  // 2. Sleep = Starlight Dome
-  const sleepDome = new THREE.Mesh(
-    new THREE.SphereGeometry(1.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.28 })
+  // Center Stark Obsidian + Electric Ice-Blue Hologram Core
+  const coreGroup = new THREE.Group();
+  coreGroup.position.set(0, 0.85, 0);
+  const innerCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.46, 28, 28),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.92 })
   );
-  sleepDome.position.set(0, 0, -2.6);
-  scn.add(sleepDome);
-
-  // 3. Focus = Luminous Emerald 3D Particle Garden
-  const fpCount = 180;
-  const fPos = new Float32Array(fpCount * 3);
-  for (let i = 0; i < fpCount; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const rad = Math.random() * 1.15;
-    fPos[i * 3] = Math.cos(a) * rad;
-    fPos[i * 3 + 1] = 0.15 + Math.random() * 1.25;
-    fPos[i * 3 + 2] = Math.sin(a) * rad;
-  }
-  const fGeo = new THREE.BufferGeometry();
-  fGeo.setAttribute("position", new THREE.BufferAttribute(fPos, 3));
-  const focusGarden = new THREE.Points(fGeo, new THREE.PointsMaterial({ color: 0x10b981, size: 0.08, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending }));
-  focusGarden.position.set(0, 0, 0.4);
-  scn.add(focusGarden);
-
-  // 4. Distraction = Volumetric Crimson-Violet Fog Orb Cluster
-  const fogGroup = new THREE.Group();
-  fogGroup.position.set(2.3, 1.1, -0.8);
-  for (let i = 0; i < 4; i++) {
-    const m = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.42 + i * 0.12, 1),
-      new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.22, wireframe: i % 2 === 0 })
-    );
-    m.position.set((i - 1.5) * 0.25, (i % 2) * 0.18, 0);
-    fogGroup.add(m);
-  }
-  scn.add(fogGroup);
-
-  // 5. Fitness = Rotating Violet Energy Ring
-  const fitnessRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.62, 0.06, 12, 42),
-    new THREE.MeshBasicMaterial({ color: 0x7c4dff, transparent: true, opacity: 0.85 })
+  const outerShell = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(1.18, 2),
+    new THREE.MeshBasicMaterial({ color: 0x00e5ff, wireframe: true, transparent: true, opacity: 0.24 })
   );
-  fitnessRing.position.set(2.1, 0.9, 1.4);
-  scn.add(fitnessRing);
+  coreGroup.add(innerCore);
+  coreGroup.add(outerShell);
 
-  // Parallel World 4 Glowing Agent Nodes + Inter-Agent Light Stream Lines!
-  const agentCoords = [
-    new THREE.Vector3(-2.0, 2.3, 0.2), // Strategist (cyan)
-    new THREE.Vector3(-0.7, 2.5, -1.2), // Realist (amber)
-    new THREE.Vector3(0.8, 2.5, -1.2),  // Habit Coach (emerald)
-    new THREE.Vector3(2.0, 2.3, 0.2)    // Risk Guard (rose)
+  // 4 Sleek Tilted Orbital Telemetry Rings (Study, Focus, Sleep, Drift)
+  const ringSpecs = [
+    { r: 1.55, tube: 0.018, col: 0x00e5ff, rx: 1.15, ry: 0.25 },
+    { r: 1.88, tube: 0.014, col: 0xbae6fd, rx: -0.95, ry: 0.55 },
+    { r: 2.20, tube: 0.012, col: 0x38bdf8, rx: 0.65, ry: -0.85 },
+    { r: 2.52, tube: 0.010, col: 0x7dd3fc, rx: 1.48, ry: 0.1 }
   ];
-  const agentColors = [0x00e5ff, 0xf59e0b, 0x10b981, 0xf43f5e];
-  const agentOrbs = agentCoords.map((pt, i) => {
+  const rings = ringSpecs.map((sp) => {
+    const m = new THREE.Mesh(
+      new THREE.TorusGeometry(sp.r, sp.tube, 10, 96),
+      new THREE.MeshBasicMaterial({ color: sp.col, transparent: true, opacity: 0.65 })
+    );
+    m.rotation.set(sp.rx, sp.ry, 0);
+    coreGroup.add(m);
+    return m;
+  });
+  scn.add(coreGroup);
+
+  // Fine Orbital Stardust Particles
+  const pCount = 220;
+  const pArr = new Float32Array(pCount * 3);
+  for (let i = 0; i < pCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rad = 1.4 + Math.random() * 2.4;
+    pArr[i * 3] = Math.cos(a) * rad;
+    pArr[i * 3 + 1] = (Math.random() - 0.5) * 2.4;
+    pArr[i * 3 + 2] = Math.sin(a) * rad;
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute("position", new THREE.BufferAttribute(pArr, 3));
+  const starField = new THREE.Points(
+    pGeo,
+    new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.045, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending })
+  );
+  starField.position.y = 0.85;
+  scn.add(starField);
+
+  // 4 Minimal Ice-Blue/White Parallel World Satellite Nodes
+  const agentCoords = [
+    new THREE.Vector3(-2.3, 1.85, 0.3),
+    new THREE.Vector3(-0.85, 2.25, -1.35),
+    new THREE.Vector3(0.85, 2.25, -1.35),
+    new THREE.Vector3(2.3, 1.85, 0.3)
+  ];
+  const agentOrbs = agentCoords.map((pt) => {
     const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.22, 1),
-      new THREE.MeshBasicMaterial({ color: agentColors[i], wireframe: true })
+      new THREE.OctahedronGeometry(0.14, 1),
+      new THREE.MeshBasicMaterial({ color: 0xbae6fd, wireframe: true, transparent: true, opacity: 0.78 })
     );
     orb.position.copy(pt);
     scn.add(orb);
@@ -5581,13 +5670,11 @@ let sfActiveAgentIdx = -1; // 0=Strategist, 1=Realist, 2=Habit Coach, 3=Risk Gua
   });
   const streamVerts = [];
   for (let i = 0; i < 4; i++) {
-    for (let j = i + 1; j < 4; j++) {
-      streamVerts.push(agentCoords[i].x, agentCoords[i].y, agentCoords[i].z, agentCoords[j].x, agentCoords[j].y, agentCoords[j].z);
-    }
+    streamVerts.push(0, 0.85, 0, agentCoords[i].x, agentCoords[i].y, agentCoords[i].z);
   }
   const streamGeo = new THREE.BufferGeometry();
   streamGeo.setAttribute("position", new THREE.Float32BufferAttribute(streamVerts, 3));
-  const streamLines = new THREE.LineSegments(streamGeo, new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.35 }));
+  const streamLines = new THREE.LineSegments(streamGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 }));
   scn.add(streamLines);
 
   function resize() {
@@ -5599,37 +5686,43 @@ let sfActiveAgentIdx = -1; // 0=Strategist, 1=Realist, 2=Habit Coach, 3=Risk Gua
   }
   window.addEventListener("resize", resize);
 
-  let t = 0;
-  function draw() {
+  let t = 0, lastFrame = 0;
+  function draw(now) {
     requestAnimationFrame(draw);
     const ov = $("sfWorldOverlay");
     if (!ov || ov.classList.contains("hidden") || document.hidden) return;
+
+    // Adaptive FPS: 60fps when active/analyzing, 24fps when calm idle (saves battery with zero visual loss!)
+    const active = sfActiveAgentIdx >= 0 || window._nativeState === "speaking" || window._nativeState === "listening";
+    const minDelta = active ? 16 : 41;
+    if (now - lastFrame < minDelta) return;
+    lastFrame = now;
+
     const r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
     if (Math.abs(cv.width - Math.round(r.width * Math.min(window.devicePixelRatio || 1, 2))) > 6) resize();
 
-    t += 0.018;
+    const spd = active ? 0.032 : 0.014;
+    t += spd;
     for (const k of Object.keys(sfWorldState)) sfWorldState[k] += (sfWorldTarget[k] - sfWorldState[k]) * 0.06;
 
-    studyTower.scale.y = 0.4 + sfWorldState.study * 2.6;
-    studyTower.rotation.y = t * 0.28;
-    sleepDome.scale.setScalar(0.6 + sfWorldState.sleep * 0.85);
-    focusGarden.rotation.y = t * 0.35;
-    focusGarden.scale.setScalar(0.55 + sfWorldState.focus * 0.85);
-    fogGroup.scale.setScalar(0.2 + sfWorldState.fog * 1.15);
-    fogGroup.rotation.y = -t * 0.4;
-    fitnessRing.rotation.x = t * 0.9;
-    fitnessRing.rotation.y = t * 0.6;
-    fitnessRing.scale.setScalar(0.55 + sfWorldState.fitness * 0.8);
+    const pulse = 1 + Math.sin(t * 3.2) * (active ? 0.1 : 0.04);
+    innerCore.scale.setScalar(pulse * (0.85 + sfWorldState.focus * 0.35));
+    outerShell.rotation.y = t * 0.45;
+    outerShell.rotation.x = t * 0.2;
+    rings[0].rotation.z = t * 0.65;
+    rings[1].rotation.z = -t * 0.48;
+    rings[2].rotation.y = t * 0.38;
+    rings[3].rotation.z = t * 0.25;
+    starField.rotation.y = -t * 0.14;
 
-    // Camera glides smoothly to active speaking Parallel World agent or orbits gently!
     if (sfActiveAgentIdx >= 0 && sfActiveAgentIdx < 4) {
       const aPos = agentCoords[sfActiveAgentIdx];
-      camTgtPos.set(aPos.x * 1.35, aPos.y + 0.95, aPos.z + 3.4);
+      camTgtPos.set(aPos.x * 1.25, aPos.y + 0.65, aPos.z + 3.4);
       camTgtLook.copy(aPos);
-      streamLines.material.opacity = 0.68 + Math.sin(t * 7) * 0.25;
+      streamLines.material.opacity = 0.65 + Math.sin(t * 8) * 0.22;
     } else {
-      camTgtPos.set(Math.sin(t * 0.22) * 1.8, 3.6, 7.1);
+      camTgtPos.set(Math.sin(t * 0.25) * 1.4, 2.35, 6.4);
       camTgtLook.set(0, 0.85, 0);
       streamLines.material.opacity = 0.22;
     }
@@ -5638,8 +5731,8 @@ let sfActiveAgentIdx = -1; // 0=Strategist, 1=Realist, 2=Habit Coach, 3=Risk Gua
     cam.lookAt(camLook);
 
     agentOrbs.forEach((orb, idx) => {
-      orb.rotation.y = t * (idx === sfActiveAgentIdx ? 2.4 : 0.7);
-      orb.scale.setScalar(idx === sfActiveAgentIdx ? 1.55 + Math.sin(t * 8) * 0.15 : 0.95);
+      orb.rotation.y = t * (idx === sfActiveAgentIdx ? 3.0 : 0.7);
+      orb.scale.setScalar(idx === sfActiveAgentIdx ? 1.7 + Math.sin(t * 9) * 0.18 : 0.95);
     });
     rdr.render(scn, cam);
   }

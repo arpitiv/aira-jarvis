@@ -34,6 +34,10 @@ class AiraWidgetProvider : AppWidgetProvider() {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_aira)
             val nowStr = SimpleDateFormat("hh:mm a · EEE", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault())
             rv.setTextViewText(R.id.wTimeDate, nowStr)
+            val cachedWeather = ctx.getSharedPreferences("aira_widget_cache", Context.MODE_PRIVATE)
+                .getString("weather_line", "☀ --°C") ?: "☀ --°C"
+            rv.setTextViewText(R.id.wWeather, cachedWeather)
+            rv.setTextViewText(R.id.wNextAlarm, AiraReminderScheduler.getNextReminderSummary(ctx))
 
             val live = AiraCoreService.isLiveActive
             rv.setTextViewText(R.id.wBtnSpeak, if (live) "■ STOP LIVE" else "◉ TALK")

@@ -204,14 +204,47 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
         } catch (_: Exception) { "Could not open search" }
     }
 
+    private fun lookupContactPhone(nameQuery: String): String {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return ""
+        }
+        val q = nameQuery.trim().lowercase()
+        if (q.isEmpty()) return ""
+        return try {
+            val cursor = ctx.contentResolver.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, null
+            )
+            cursor?.use { c ->
+                while (c.moveToNext()) {
+                    val dn = (c.getString(0) ?: "").lowercase()
+                    val num = c.getString(1) ?: ""
+                    if (dn.contains(q) && num.isNotBlank()) return num.replace(Regex("[^0-9+]"), "")
+                }
+            }
+            ""
+        } catch (_: Exception) { "" }
+    }
+
     fun dialNumber(phone: String): String {
-        val clean = phone.replace(Regex("[^0-9+]"), "")
+        var clean = phone.replace(Regex("[^0-9+]"), "")
+        if (clean.length < 3 && phone.isNotBlank()) {
+            clean = lookupContactPhone(phone)
+        }
         return try {
             val i = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             ctx.startActivity(i)
-            if (clean.isNotEmpty()) "Opening dialer for $clean" else "Opened phone dialer"
+            when {
+                clean.isNotEmpty() -> "Opening dialer for $phone ($clean)"
+                phone.isNotBlank() -> "Allow Contacts permission in App Info to call $phone by name; opened dialer"
+                else -> "Opened phone dialer"
+            }
         } catch (_: Exception) { "Could not open dialer" }
     }
 

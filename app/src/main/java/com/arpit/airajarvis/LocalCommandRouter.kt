@@ -1,5 +1,6 @@
 package com.arpit.airajarvis
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +23,48 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
             PrivacyPrefs.setGhostMode(ctx, false, 0L)
             return RouteResult(true, "✨ Welcome back! AIRA OS Active")
         }
+        // 0B. PHONE HEALTH GUARDIAN HONEST VOICE QUERY
+        if (Regex("(phone slow|slow kar rahi|battery kha rahi|phone health|garam ho raha)").containsMatchIn(s)) {
+            return RouteResult(true, PhoneHealthGuardian.getHonestVoiceReport(ctx))
+        }
+
+        // 0C. DECISION ENGINE SNOOZE ("Aira, 1 ghante ruk jao")
+        if (Regex("(1 ghante ruk|ek ghante ruk|pause nudges|ruk jao)").containsMatchIn(s)) {
+            return RouteResult(true, DecisionEngine.snoozeForMinutes(ctx, 60))
+        }
+
+        // 0D. DELEGATED CALL CONFIRM / CANCEL
+        if (Regex("(?:call|task)\s*cancel|cancel\s*(?:call|task)").containsMatchIn(s)) {
+            val who = s.replace(Regex("aira|wala|call|task|cancel|kar|do"), "").trim()
+            return RouteResult(true, TaskDelegationManager.cancelTaskByRecipientOrId(ctx, who.ifBlank { "all" }))
+        }
+
+        // 0E. CLASS / COMPLETE SHUTDOWN VOICE TOGGLE
+        if (Regex("(class mode on|complete shutdown|full shutdown)").containsMatchIn(s)) {
+            PrivacyPrefs.setGhostMode(ctx, true, 0L)
+            return RouteResult(true, "⏻ Complete Shutdown ON — AIRA ab bilkul chup rahegi.")
+        }
+        if (Regex("(class mode off|room mode on)").containsMatchIn(s)) {
+            PrivacyPrefs.setGhostMode(ctx, false, 0L)
+            return RouteResult(true, "✨ Room Mode ON — AIRA lock screen par bhi active hai.")
+        }
+
+        // 0F. SHUTDOWN SCHEDULE & LOCK-SCREEN POLICY
+        if (ActiveScheduleManager.isInShutdownWindow(ctx)) {
+            return RouteResult(true, "⏻ Shutdown schedule active hai (Settings ya Widget se resume kar sakte ho).")
+        }
+        val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val isLocked = km?.isKeyguardLocked == true
+        if (isLocked) {
+            // Sensitive financial/auth/delete actions are ALWAYS blocked when locked
+            if (Regex("(upi|paytm|phonepe|gpay|bank|password|otp|delete all|wipe)").containsMatchIn(s)) {
+                return RouteResult(true, "🔒 Sensitive action locked screen par allowed nahi hai.")
+            }
+            if (!ActiveScheduleManager.shouldAllowLockScreenResponse(ctx) && Regex("(call|dial|message|whatsapp|send|open|kholo)").containsMatchIn(s)) {
+                return RouteResult(true, "🔒 Lock-screen response abhi OFF hai — pehle unlock karo.")
+            }
+        }
+
         if (PrivacyPrefs.isGhostModeActive(ctx)) {
             return RouteResult(true, "⏸️ Ghost Mode is ON (Tap ⏸️ to resume)")
         }
@@ -65,6 +108,14 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         if (Regex("(previous song|pichla gana|prev track)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("prev"))
         if (Regex("(pause music|gana rok|music band|stop music)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("pause"))
         if (Regex("(play music|gana chala|resume music)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("play"))
+
+        // 5B. EXACT SPOKEN REMINDERS (<50ms local scheduler, speaks when app closed!)
+        val remMinMatch = Regex("(?:(\d{1,3})\s*(?:min|minute|minutes)\s*(?:baad|me|later)?\s*(?:yaad dilana|remind(?:\s+me)?|reminder)(?:\s+(?:to|ki|ka|for))?\s*(.*))|(?:(?:remind(?:\s+me)?|yaad dilana)\s*(?:in\s*)?(\d{1,3})\s*(?:min|minute|minutes)\s*(?:to|ki|ka|for)?\s*(.*))").find(s)
+        if (remMinMatch != null) {
+            val mins = (remMinMatch.groupValues[1].ifEmpty { remMinMatch.groupValues[3] }).toIntOrNull() ?: 10
+            val label = (remMinMatch.groupValues[2].ifEmpty { remMinMatch.groupValues[4] }).trim().ifBlank { "AIRA Reminder" }
+            return RouteResult(true, AiraReminderScheduler.scheduleInMinutes(ctx, mins, label))
+        }
 
         // 6. ALARMS & TIMERS
         val timerMatch = Regex("(\\d{1,3})\\s*(min|minute|minutes).*timer|timer.*(\\d{1,3})\\s*(min|minute)").find(s)
