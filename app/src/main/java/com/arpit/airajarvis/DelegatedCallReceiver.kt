@@ -105,7 +105,14 @@ class DelegatedCallReceiver : BroadcastReceiver() {
     private fun sendSmsFallback(ctx: Context, phone: String, msg: String): Boolean {
         if (phone.isBlank()) return false
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-            return false
+            return try {
+                val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).apply {
+                    putExtra("sms_body", message)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(i)
+                true
+            } catch (_: Exception) { false }
         }
         return try {
             val sm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

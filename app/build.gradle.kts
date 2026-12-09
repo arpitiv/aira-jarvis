@@ -13,8 +13,8 @@ android {
         applicationId = "com.arpit.airajarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "2.4.2"
+        versionCode = 21
+        versionName = "2.4.3"
     }
 
     buildFeatures {
