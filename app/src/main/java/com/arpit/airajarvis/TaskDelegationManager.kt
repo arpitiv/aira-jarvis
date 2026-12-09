@@ -30,7 +30,7 @@ object TaskDelegationManager {
         }
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY_PENDING, obj.toString()).apply()
         val tStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(triggerAtMs))
-        return "$recipient ko $tStr call karke bolungi: "$message". Theek hai? (Haan ya Cancel bolo)"
+        return "$recipient ko $tStr call karke bolungi: '$message'. Theek hai? (Haan ya Cancel bolo)"
     }
 
     // Step 2: Confirm staged task and set exact alarm (fires 30s warning first!)

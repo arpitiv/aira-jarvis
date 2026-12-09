@@ -182,9 +182,9 @@ class AiraMemoryDb(private val appCtx: Context) : SQLiteOpenHelper(appCtx, "aira
         val low = t.lowercase()
 
         // Adaptive P3 style cues
-        if (Regex("\b(jaldi|short me|brief|chhota batao)\b").containsMatchIn(low)) {
+        if (Regex("\\b(jaldi|short me|brief|chhota batao)\\b").containsMatchIn(low)) {
             setStyleCue("concise")
-        } else if (Regex("\b(detail me|samjha ke|explain fully|step by step)\b").containsMatchIn(low)) {
+        } else if (Regex("\\b(detail me|samjha ke|explain fully|step by step)\\b").containsMatchIn(low)) {
             setStyleCue("detailed")
         }
 
