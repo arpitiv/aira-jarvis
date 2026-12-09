@@ -107,7 +107,7 @@ class DelegatedCallReceiver : BroadcastReceiver() {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             return try {
                 val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).apply {
-                    putExtra("sms_body", message)
+                    putExtra("sms_body", msg)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 ctx.startActivity(i)
