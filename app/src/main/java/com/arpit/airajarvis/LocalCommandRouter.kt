@@ -34,7 +34,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         }
 
         // 0D. DELEGATED CALL CONFIRM / CANCEL
-        if (Regex("(?:call|task)\s*cancel|cancel\s*(?:call|task)").containsMatchIn(s)) {
+        if (Regex("(?:call|task)\\s*cancel|cancel\\s*(?:call|task)").containsMatchIn(s)) {
             val who = s.replace(Regex("aira|wala|call|task|cancel|kar|do"), "").trim()
             return RouteResult(true, TaskDelegationManager.cancelTaskByRecipientOrId(ctx, who.ifBlank { "all" }))
         }
@@ -110,7 +110,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         if (Regex("(play music|gana chala|resume music)").containsMatchIn(s)) return RouteResult(true, ctrl.mediaControl("play"))
 
         // 5B. EXACT SPOKEN REMINDERS (<50ms local scheduler, speaks when app closed!)
-        val remMinMatch = Regex("(?:(\d{1,3})\s*(?:min|minute|minutes)\s*(?:baad|me|later)?\s*(?:yaad dilana|remind(?:\s+me)?|reminder)(?:\s+(?:to|ki|ka|for))?\s*(.*))|(?:(?:remind(?:\s+me)?|yaad dilana)\s*(?:in\s*)?(\d{1,3})\s*(?:min|minute|minutes)\s*(?:to|ki|ka|for)?\s*(.*))").find(s)
+        val remMinMatch = Regex("(?:(\\d{1,3})\\s*(?:min|minute|minutes)\\s*(?:baad|me|later)?\\s*(?:yaad dilana|remind(?:\\s+me)?|reminder)(?:\\s+(?:to|ki|ka|for))?\\s*(.*))|(?:(?:remind(?:\\s+me)?|yaad dilana)\\s*(?:in\\s*)?(\\d{1,3})\\s*(?:min|minute|minutes)\\s*(?:to|ki|ka|for)?\\s*(.*))").find(s)
         if (remMinMatch != null) {
             val mins = (remMinMatch.groupValues[1].ifEmpty { remMinMatch.groupValues[3] }).toIntOrNull() ?: 10
             val label = (remMinMatch.groupValues[2].ifEmpty { remMinMatch.groupValues[4] }).trim().ifBlank { "AIRA Reminder" }

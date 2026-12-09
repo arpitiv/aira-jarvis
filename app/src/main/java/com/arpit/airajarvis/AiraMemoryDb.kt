@@ -189,20 +189,20 @@ class AiraMemoryDb(private val appCtx: Context) : SQLiteOpenHelper(appCtx, "aira
         }
 
         val pair: Triple<String, String, String>? = when {
-            Regex("(?:mujhe|call me|mera nickname)\s+([a-zA-Z0-9 ]{2,20})\s*(?:bulao|bolna|hai)?").containsMatchIn(low) -> {
-                val m = Regex("(?:call me|mera nickname)\s+([a-zA-Z0-9 ]{2,20})").find(low)
+            Regex("(?:mujhe|call me|mera nickname)\\s+([a-zA-Z0-9 ]{2,20})\\s*(?:bulao|bolna|hai)?").containsMatchIn(low) -> {
+                val m = Regex("(?:call me|mera nickname)\\s+([a-zA-Z0-9 ]{2,20})").find(low)
                 m?.let { Triple("nickname", "preferred_name", it.groupValues[1].trim()) }
             }
-            Regex("(?:mera target|mera goal|exam goal)\s+(?:hai\s+)?(.{4,80})").containsMatchIn(low) -> {
-                val m = Regex("(?:mera target|mera goal|exam goal)\s+(?:hai\s+)?(.{4,80})").find(low)
+            Regex("(?:mera target|mera goal|exam goal)\\s+(?:hai\\s+)?(.{4,80})").containsMatchIn(low) -> {
+                val m = Regex("(?:mera target|mera goal|exam goal)\\s+(?:hai\\s+)?(.{4,80})").find(low)
                 m?.let { Triple("goal", "study_goal", it.groupValues[1].trim()) }
             }
-            Regex("(?:nahi|galat|actually|ab se)\s+(.{4,90})").containsMatchIn(low) -> {
-                val m = Regex("(?:actually|ab se)\s+(.{4,90})").find(low)
+            Regex("(?:nahi|galat|actually|ab se)\\s+(.{4,90})").containsMatchIn(low) -> {
+                val m = Regex("(?:actually|ab se)\\s+(.{4,90})").find(low)
                 m?.let { Triple("correction", "user_correction", it.groupValues[1].trim()) }
             }
-            Regex("(?:mujhe pasand hai|i prefer|roz subah|roz raat)\s+(.{4,90})").containsMatchIn(low) -> {
-                val m = Regex("(?:mujhe pasand hai|i prefer|roz subah|roz raat)\s+(.{4,90})").find(low)
+            Regex("(?:mujhe pasand hai|i prefer|roz subah|roz raat)\\s+(.{4,90})").containsMatchIn(low) -> {
+                val m = Regex("(?:mujhe pasand hai|i prefer|roz subah|roz raat)\\s+(.{4,90})").find(low)
                 m?.let { Triple("routine", "habit_pref", it.groupValues[1].trim()) }
             }
             else -> null
@@ -218,7 +218,7 @@ class AiraMemoryDb(private val appCtx: Context) : SQLiteOpenHelper(appCtx, "aira
     }
 
     fun getTopRelevantMemories(query: String, limit: Int = 8): List<String> {
-        val words = query.lowercase().split(Regex("\s+")).filter { it.length > 2 }.toSet()
+        val words = query.lowercase().split(Regex("\\s+")).filter { it.length > 2 }.toSet()
         val scored = mutableListOf<Pair<Int, String>>()
         val cur = readableDatabase.rawQuery(
             "SELECT category, key_name, val FROM memories ORDER BY updated_at DESC LIMIT 80",
