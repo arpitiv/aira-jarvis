@@ -104,10 +104,10 @@ class EmergencyRescueActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             val v = getSystemService(VIBRATOR_SERVICE) as? Vibrator ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+                try { v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)) } catch (_: Exception) {}
             } else {
                 @Suppress("DEPRECATION")
-                v.vibrate(120)
+                try { v.vibrate(120) } catch (_: Exception) {}
             }
         } catch (_: Exception) {}
     }

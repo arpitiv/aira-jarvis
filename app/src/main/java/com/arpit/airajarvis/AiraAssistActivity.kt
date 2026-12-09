@@ -132,7 +132,7 @@ class AiraAssistActivity : AppCompatActivity() {
         val openFull = Button(this).apply {
             text = "Open AIRA"
             setOnClickListener {
-                startActivity(Intent(this@AiraAssistActivity, MainActivity::class.java))
+                try { startActivity(Intent(this@AiraAssistActivity, MainActivity::class.java)) } catch (_: Exception) {}
                 finish()
             }
         }

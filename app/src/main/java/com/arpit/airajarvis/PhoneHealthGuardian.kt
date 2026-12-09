@@ -29,8 +29,8 @@ object PhoneHealthGuardian {
     fun recordLiveSessionStarted() { liveSessionCount++ }
 
     fun captureMetricsJson(ctx: Context): String {
-        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return "{}"
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return "{}"
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
 
@@ -137,7 +137,7 @@ object PhoneHealthGuardian {
 
     private fun postHealthNotif(ctx: Context, title: String, msg: String) {
         try {
-            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 nm.createNotificationChannel(NotificationChannel(CH_ID, "AIRA Phone Health", NotificationManager.IMPORTANCE_LOW))
             }
@@ -154,7 +154,7 @@ object PhoneHealthGuardian {
                 .setAutoCancel(true)
                 .setContentIntent(pi)
                 .build()
-            nm.notify(NOTIF_ID, n)
+            try { nm.notify(NOTIF_ID, n) } catch (_: Exception) {}
         } catch (_: Exception) {}
     }
 }

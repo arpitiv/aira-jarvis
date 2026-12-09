@@ -111,7 +111,7 @@ class AccessibilityDisclosureActivity : AppCompatActivity() {
                 getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit()
                     .putLong("pilot_disclosure_accepted_ms", System.currentTimeMillis())
                     .apply()
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
                 finish()
             }
         }

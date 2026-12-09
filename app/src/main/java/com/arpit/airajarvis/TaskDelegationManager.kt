@@ -56,7 +56,7 @@ object TaskDelegationManager {
         val arr = loadTasksArray(ctx)
         val kept = JSONArray()
         var cancelledName = ""
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return "Alarm service unavailable"
 
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -102,7 +102,7 @@ object TaskDelegationManager {
     }
 
     fun scheduleAlarm(ctx: Context, task: JSONObject, isWarning: Boolean, isRetry: Boolean = false) {
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return "Alarm service unavailable"
         val id = task.optLong("id")
         val targetMs = if (isRetry) System.currentTimeMillis() + 5 * 60_000L
                        else if (isWarning) (task.optLong("triggerAtMs") - 30_000L).coerceAtLeast(System.currentTimeMillis() + 3_000L)

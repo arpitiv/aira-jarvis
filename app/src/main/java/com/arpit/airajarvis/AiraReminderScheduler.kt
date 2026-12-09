@@ -22,7 +22,7 @@ object AiraReminderScheduler {
     }
 
     fun scheduleAtMillis(ctx: Context, triggerAtMs: Long, label: String): String {
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return "Alarm service unavailable"
         val reqCode = ((triggerAtMs / 1000L) % 100000L).toInt().coerceAtLeast(100)
         val intent = Intent(ctx, AiraReminderReceiver::class.java).apply {
             putExtra("reminder_text", label)
@@ -86,7 +86,7 @@ object AiraReminderScheduler {
         }
         // Fallback to Android system next alarm clock
         return try {
-            val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return "No upcoming reminders"
             val next = am.nextAlarmClock
             if (next != null && next.triggerTime > now) {
                 val tStr = SimpleDateFormat("EEE hh:mm a", Locale.getDefault()).format(Date(next.triggerTime))

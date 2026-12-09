@@ -66,9 +66,10 @@ class AiraMemoryDb(private val appCtx: Context) : SQLiteOpenHelper(appCtx, "aira
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
+    private val BLOCKED_REGEX = Regex("\\b(" + BLOCKED_KEYS.joinToString("|") { Regex.escape(it) } + ")\\b", RegexOption.IGNORE_CASE)
+
     fun isSensitive(text: String): Boolean {
-        val low = text.lowercase()
-        return BLOCKED_KEYS.any { low.contains(it) }
+        return BLOCKED_REGEX.containsMatchIn(text)
     }
 
     // --- P2: Structured Personal & JEE Profile ---

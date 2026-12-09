@@ -44,7 +44,7 @@ object SkillSelectorCache {
             val root = JSONObject(sp.getString(KEY_MAP, "{}") ?: "{}")
             val key = makeKey(pkg, query)
             if (!root.has(key)) return null
-            val obj = root.getJSONObject(key)
+            val obj = root.optJSONObject(key) ?: return null
             val currentVer = getAppVersion(ctx, pkg)
             val cachedVer = obj.optString("ver", "")
             if (cachedVer.isNotEmpty() && currentVer != "0" && cachedVer != currentVer) {

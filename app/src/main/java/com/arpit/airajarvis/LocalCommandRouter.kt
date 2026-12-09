@@ -11,7 +11,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
     data class RouteResult(val handled: Boolean, val reply: String)
 
     fun tryHandle(rawText: String): RouteResult {
-        val s = rawText.lowercase(Locale.ROOT).trim()
+        val s = rawText.lowercase(Locale.ROOT).replace(Regex("[.,!?।]+$"), "").replace(Regex("[.,!?।]+(?=\\s)"), "").trim()
         if (s.isEmpty()) return RouteResult(false, "")
 
         // 0. GHOST MODE VOICE TOGGLE
@@ -57,7 +57,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         val isLocked = km?.isKeyguardLocked == true
         if (isLocked) {
             // Sensitive financial/auth/delete actions are ALWAYS blocked when locked
-            if (Regex("(upi|paytm|phonepe|gpay|bank|password|otp|delete all|wipe)").containsMatchIn(s)) {
+            if (Regex("\\b(upi|paytm|phonepe|gpay|bank|password|otp|delete all|wipe)\\b").containsMatchIn(s)) {
                 return RouteResult(true, "🔒 Sensitive action locked screen par allowed nahi hai.")
             }
             if (!ActiveScheduleManager.shouldAllowLockScreenResponse(ctx) && Regex("(call|dial|message|whatsapp|send|open|kholo)").containsMatchIn(s)) {
@@ -192,7 +192,7 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
         }
 
         // 9. OPEN ANY APP (Latin + Devanagari aliases)
-        val openMatch = Regex("(?:open|kholo|khol|launch|खोलो|ओपन)\\s+([a-z0-9\\u0900-\\u097F ]{2,22})|([a-z0-9\\u0900-\\u097F ]{2,22})\\s+(?:खोलो|ओपन\\s*करो)").find(s)
+        val openMatch = Regex("(?:open|kholo|khol|launch|chalao|खोलो|ओपन|चलाओ)\\s+([a-z0-9\\u0900-\\u097F ]{2,22})|([a-z0-9\\u0900-\\u097F ]{2,22})\\s+(?:kholo|open\\s*karo|chalao|खोलो|ओपन\\s*करो)").find(s)
         if (openMatch != null) {
             val rawApp = (openMatch.groupValues[1].ifEmpty { openMatch.groupValues[2] })
                 .replace(Regex("(app|ऐप|एप्प|करो|दो|आयरा|aira)"), "")

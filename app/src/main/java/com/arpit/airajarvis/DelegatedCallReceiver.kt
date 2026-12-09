@@ -35,8 +35,8 @@ class DelegatedCallReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_CANCEL_TASK -> {
                 TaskDelegationManager.cancelTaskByRecipientOrId(context, id.toString())
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.cancel((id % 50000L).toInt())
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                try { nm?.cancel((id % 50000L).toInt()) } catch (_: Exception) {}
                 postStatus(context, "Call Cancelled", "Scheduled call cancel kar diya gaya.")
             }
             ACTION_WARN_30S -> {
@@ -92,7 +92,7 @@ class DelegatedCallReceiver : BroadcastReceiver() {
         return try {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             am?.isSpeakerphoneOn = true
-            val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return false
             val uri = Uri.fromParts("tel", phone, null)
             val extras = Bundle().apply { putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true) }
             tm.placeCall(uri, extras)
@@ -128,7 +128,7 @@ class DelegatedCallReceiver : BroadcastReceiver() {
     }
 
     private fun show30sCancelNotification(ctx: Context, id: Long, recipient: String, msg: String) {
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         ensureChannel(nm)
         val cancelIntent = Intent(ctx, DelegatedCallReceiver::class.java).apply {
             action = ACTION_CANCEL_TASK
@@ -143,11 +143,11 @@ class DelegatedCallReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
-        nm.notify((id % 50000L).toInt(), n)
+        try { nm.notify((id % 50000L).toInt(), n) } catch (_: Exception) {}
     }
 
     private fun postStatus(ctx: Context, title: String, msg: String) {
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         ensureChannel(nm)
         val n = NotificationCompat.Builder(ctx, CH_ID)
             .setSmallIcon(R.drawable.ic_aira_tile)
@@ -156,7 +156,7 @@ class DelegatedCallReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
             .setAutoCancel(true)
             .build()
-        nm.notify(2077, n)
+        try { nm.notify(2077, n) } catch (_: Exception) {}
     }
 
     private fun ensureChannel(nm: NotificationManager) {

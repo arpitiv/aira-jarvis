@@ -34,6 +34,7 @@ object ExecutiveEngine {
 
     private val recentTimestamps = CopyOnWriteArrayList<Long>()
     @Volatile private var consecutiveFailures = 0
+    @Volatile private var lastFailureMs = 0L
     @Volatile var pendingAfterUnlockPlan: String? = null
         private set
 
@@ -61,9 +62,10 @@ object ExecutiveEngine {
         return true
     }
 
+    private val NEVER_REGEX = Regex("\\b(" + NEVER_KEYWORDS.joinToString("|") { Regex.escape(it.trim()) } + ")\\b", RegexOption.IGNORE_CASE)
+
     private fun isBlockedCommand(text: String): Boolean {
-        val low = text.lowercase()
-        return NEVER_KEYWORDS.any { low.contains(it) }
+        return NEVER_REGEX.containsMatchIn(text)
     }
 
     /**
@@ -115,7 +117,12 @@ object ExecutiveEngine {
         }
 
         val res = runWithRetry(ctx, ctrl, act, target, extra, t0)
-        if (res.ok) consecutiveFailures = 0 else consecutiveFailures++
+        if (res.ok) {
+            consecutiveFailures = 0
+        } else {
+            consecutiveFailures++
+            lastFailureMs = System.currentTimeMillis()
+        }
         recordLog(ctx, if (target.isNotBlank()) "$act:$target" else act, res)
         return res
     }
@@ -140,11 +147,14 @@ object ExecutiveEngine {
             var highestRung = 1
             var lastFailReason = ""
 
+            if (consecutiveFailures >= 3 && (System.currentTimeMillis() - lastFailureMs) > 45_000L) {
+                consecutiveFailures = 0
+            }
             for (i in 0 until total) {
                 if (consecutiveFailures >= 3) {
                     return ExecResult(false, "FAILED", highestRung, "3 baar lagataar fail hua — safety ke liye rok diya. $lastFailReason", System.currentTimeMillis() - t0, done, total)
                 }
-                val st = steps.getJSONObject(i)
+                val st = steps.optJSONObject(i) ?: continue
                 val act = st.optString("action", "")
                 val tgt = st.optString("target", "")
                 val exp = st.optString("expected_result", "")

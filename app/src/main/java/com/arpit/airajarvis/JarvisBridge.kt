@@ -108,7 +108,7 @@ class JarvisBridge(
     @JavascriptInterface fun savePorcupineKey(key: String) { scope.launch(Dispatchers.Main) { coreProvider()?.savePorcupineKey(key) } }
     @JavascriptInterface fun testEmergencyRescue() {
         scope.launch(Dispatchers.Main) {
-            ctx.startActivity(Intent(ctx, EmergencyRescueActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+            try { ctx.startActivity(Intent(ctx, EmergencyRescueActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }) } catch (_: Exception) {}
         }
     }
     @JavascriptInterface fun openPilotDisclosure(): String = PilotBridge.openAccessibilitySetup(ctx)

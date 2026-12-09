@@ -7,8 +7,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -70,6 +73,7 @@ class AiraCoreService : Service() {
 
     private val binder = LocalBinder()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val localExecPool = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
@@ -102,12 +106,29 @@ class AiraCoreService : Service() {
     @Volatile private var modelIdx = 0
     private var useBackupKey = false
     private var pendingBootGreetId: String? = null
+    @Volatile private var pendingTextTurn: String? = null
+    @Volatile private var wsRetryCount = 0
     @Volatile private var userSpeechEndMs = 0L
     @Volatile private var firstAudioLogged = false
     @Volatile private var lastActivityMs = 0L
     @Volatile private var resumptionHandle = ""
-    private val inBuf = StringBuilder()
-    private val outBuf = StringBuilder()
+    private val inBuf = StringBuffer()
+    private val outBuf = StringBuffer()
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_USER_PRESENT) {
+                localExecPool.execute {
+                    try {
+                        val res = ExecutiveEngine.resumePendingAfterUnlock(this@AiraCoreService, ctrl)
+                        if (res != null) {
+                            emitState(if (res.ok) "executed" else "listening", 0.6f, res.message, res.durationMs)
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
 
     private val idleWatchdog = object : Runnable {
         override fun run() {
@@ -128,6 +149,15 @@ class AiraCoreService : Service() {
         oracle = PatternOracleEngine(db)
         ctrl = DeviceController(this, null)
         localRouter = LocalCommandRouter(this, ctrl)
+        try {
+            val unlockFilter = IntentFilter(Intent.ACTION_USER_PRESENT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(unlockReceiver, unlockFilter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(unlockReceiver, unlockFilter)
+            }
+        } catch (_: Exception) {}
         registry = VoiceCommandRegistry(localRouter)
         clipCache = AoedeClipCache(this)
         createNotifChannel()
@@ -146,6 +176,18 @@ class AiraCoreService : Service() {
         ProactiveCheckinWorker.syncSchedule(this, FeatureFlags.isEnabled(this, "proactive_checkin"))
     }
 
+    private fun startForegroundCompat(notif: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (_: Exception) {
+            try { startForeground(NOTIF_ID, notif) } catch (_: Exception) {}
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 
     fun setStateListener(l: CoreStateListener?) { listener = l }
@@ -155,7 +197,7 @@ class AiraCoreService : Service() {
             ACTION_SPEAK -> {
                 val rem = intent.getStringExtra("spoken_reminder")
                 if (!rem.isNullOrBlank()) {
-                    startForeground(NOTIF_ID, buildNotification("AIRA Reminder: $rem"))
+                    startForegroundCompat(buildNotification("AIRA Reminder: $rem"))
                     clipCache.playOrHaptic("reminder")
                     emitState("speaking", 0.6f, rem, lastLatencyMs)
                 } else {
@@ -180,7 +222,7 @@ class AiraCoreService : Service() {
                 AiraWidgetProvider.refreshAll(this)
                 stopSelf()
             }
-            else -> startForeground(NOTIF_ID, buildNotification("AIRA Core Ready"))
+            else -> startForegroundCompat(buildNotification("AIRA Core Ready"))
         }
         return START_STICKY
     }
@@ -314,7 +356,7 @@ class AiraCoreService : Service() {
         isMuted = false
         airaSpeaking = false
         lastActivityMs = System.currentTimeMillis()
-        startForeground(NOTIF_ID, buildNotification("AIRA Live · Connecting…"))
+        startForegroundCompat(buildNotification("AIRA Live · Connecting…"))
         var bootCaption = "Connecting to AIRA…"
         if (fromBoot) {
             val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -378,7 +420,11 @@ class AiraCoreService : Service() {
             }
             return
         }
-        if (!wsConnected) startLiveSession()
+        if (!wsConnected || ws == null) {
+            pendingTextTurn = text
+            if (!isLiveActive) startLiveSession()
+            return
+        }
         userSpeechEndMs = System.currentTimeMillis()
         firstAudioLogged = false
         val turn = JSONObject().apply {
@@ -585,18 +631,18 @@ class AiraCoreService : Service() {
     private fun executeToolCall(name: String, args: JSONObject): String {
         db.logEvent("tool", name, args.toString().take(80))
         return when (name) {
-            "open_app" -> ctrl.openAppByName(args.optString("app_name", ""))
-            "play_youtube" -> ctrl.playYouTube(args.optString("query", ""))
-            "play_spotify" -> ctrl.playSpotify(args.optString("query", ""))
+            "open_app" -> ExecutiveEngine.executeSingle(this, ctrl, "open_app", args.optString("app_name", "")).message
+            "play_youtube" -> ExecutiveEngine.executeSingle(this, ctrl, "youtube_search", args.optString("query", "")).message
+            "play_spotify" -> ExecutiveEngine.executeSingle(this, ctrl, "spotify_search", args.optString("query", "")).message
             "google_search" -> ctrl.googleSearch(args.optString("query", ""))
             "make_call" -> ctrl.dialNumber(args.optString("phone", ""))
-            "send_whatsapp" -> ctrl.openWhatsAppMessage(args.optString("target", ""), args.optString("message", ""))
-            "set_flashlight" -> ctrl.setTorch(args.optBoolean("on", true))
-            "set_volume" -> ctrl.adjustVolume(args.optString("action", "up"))
-            "set_alarm" -> ctrl.setAlarm(args.optInt("hour", 7), args.optInt("minute", 0), args.optString("label", "AIRA Alarm"))
-            "set_timer" -> ctrl.setTimer(args.optInt("minutes", 25), args.optString("label", "AIRA Focus Timer"))
-            "toggle_dnd" -> ctrl.setDnd(args.optBoolean("on", true))
-            "open_settings_panel" -> ctrl.openSettingsPanel(args.optString("panel", "wifi"))
+            "send_whatsapp" -> ExecutiveEngine.executeSingle(this, ctrl, "whatsapp_compose", args.optString("target", ""), args.optString("message", "")).message
+            "set_flashlight" -> ExecutiveEngine.executeSingle(this, ctrl, if (args.optBoolean("on", true)) "torch_on" else "torch_off").message
+            "set_volume" -> ExecutiveEngine.executeSingle(this, ctrl, "volume", args.optString("action", "up")).message
+            "set_alarm" -> ExecutiveEngine.executeSingle(this, ctrl, "set_alarm", "${args.optInt("hour", 7)}:${args.optInt("minute", 0)}", args.optString("label", "AIRA Alarm")).message
+            "set_timer" -> ExecutiveEngine.executeSingle(this, ctrl, "set_timer", args.optInt("minutes", 25).toString(), args.optString("label", "AIRA Focus Timer")).message
+            "toggle_dnd" -> ExecutiveEngine.executeSingle(this, ctrl, if (args.optBoolean("on", true)) "dnd_on" else "dnd_off").message
+            "open_settings_panel" -> ExecutiveEngine.executeSingle(this, ctrl, "open_settings_panel", args.optString("panel", "wifi")).message
             "pilot_action" -> {
                 val res = ExecutiveEngine.executeSingle(this, ctrl, args.optString("action", ""), args.optString("text", ""))
                 "${res.status} (Rung ${res.rung}, ${res.durationMs}ms): ${res.message}"
@@ -626,11 +672,14 @@ class AiraCoreService : Service() {
         val model = LIVE_MODELS[modelIdx % LIVE_MODELS.size]
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
         val req = Request.Builder().url(url).build()
+        try { ws?.close(1000, "reconnect") } catch (_: Exception) {}
+        ws = null
 
         ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (webSocket !== ws) return
                 val recentCtx = db.getRecentHistory(4).joinToString(" | ") { "${it.first}: ${it.second}" }
-                val toolHint = " IMPORTANT: Whenever the user asks to open an app, play YouTube/Spotify, search Google, call, WhatsApp, toggle flashlight/DND/volume/Wi-Fi/Bluetooth, set alarm/timer, lock screen, take screenshot, tap/scroll/type, or open 3D/World/Study, ALWAYS call the matching tool immediately. STRICT HONESTY RULE: NEVER claim 'ho gaya', 'kar diya', 'tapped', or 'done' unless the tool actually returned success. If a tool returns an error, permission missing, or element not found, tell the user honestly in 1 short Hinglish line what failed and why. After a real success, confirm in 3-5 natural Indian Hinglish words."
+                val toolHint = " Call matching tool immediately for any phone action. HONESTY: Never say 'ho gaya'/'done' unless tool succeeded; report real errors in 1 short Hinglish line. Reply fast in 3-6 natural Hinglish words."
                 val gapHint = computeReturnGapHint()
                 val screenHint = if (FeatureFlags.isEnabled(this@AiraCoreService, "screen_awareness") && PilotBridge.isStoreFlavor() && PilotBridge.isPilotRunning()) {
                     val sc = PilotBridge.getScreenContext()
@@ -678,6 +727,7 @@ class AiraCoreService : Service() {
             override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { handleServerJson(bytes.utf8(), startMs) }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (webSocket !== ws) return
                 wsConnected = false
                 if (code != 1000 && reason.isNotBlank()) {
                     CrashGuard.recordError(this@AiraCoreService, "Live WS closed ($code): $reason")
@@ -691,11 +741,19 @@ class AiraCoreService : Service() {
                             emitState("listening", 0.15f, if (useBackupKey) "Switched to Backup API Key…" else "Reconnecting Primary Key…", lastLatencyMs)
                         }
                     }
-                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getActiveApiKey(), System.currentTimeMillis()) }, 650L)
+                    wsRetryCount++
+                    if (wsRetryCount > 6) {
+                        stopLiveSession(keepForeground = false)
+                        emitState("idle", 0f, "Offline · Tap mic to reconnect", lastLatencyMs)
+                        return
+                    }
+                    val delayMs = (650L * (1L shl (wsRetryCount - 1).coerceAtMost(4))).coerceAtMost(12000L)
+                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getActiveApiKey(), System.currentTimeMillis()) }, delayMs)
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (webSocket !== ws) return
                 wsConnected = false
                 CrashGuard.recordError(this@AiraCoreService, "Live WS error: ${t.message}")
                 if (isLiveActive) {
@@ -704,8 +762,15 @@ class AiraCoreService : Service() {
                     if (getBackupApiKey().isNotBlank()) {
                         useBackupKey = !useBackupKey
                     }
-                    emitState("listening", 0.1f, if (useBackupKey) "Switching to Backup Key…" else "Reconnecting to AIRA…", lastLatencyMs)
-                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getActiveApiKey(), System.currentTimeMillis()) }, 1200L)
+                    wsRetryCount++
+                    if (wsRetryCount > 6) {
+                        stopLiveSession(keepForeground = false)
+                        emitState("idle", 0f, "Offline · Tap mic to reconnect", lastLatencyMs)
+                        return
+                    }
+                    val delayMs = (1000L * (1L shl (wsRetryCount - 1).coerceAtMost(4))).coerceAtMost(15000L)
+                    emitState("listening", 0.1f, if (useBackupKey) "Switching to Backup Key…" else "Reconnecting (${wsRetryCount}/6)…", lastLatencyMs)
+                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getActiveApiKey(), System.currentTimeMillis()) }, delayMs)
                 }
             }
         })
@@ -724,6 +789,12 @@ class AiraCoreService : Service() {
             }
             if (msg.has("setupComplete")) {
                 wsConnected = true
+                wsRetryCount = 0
+                val queuedTxt = pendingTextTurn
+                pendingTextTurn = null
+                if (!queuedTxt.isNullOrBlank()) {
+                    mainHandler.post { if (wsConnected) sendTextTurn(queuedTxt) }
+                }
                 val gId = pendingBootGreetId
                 pendingBootGreetId = null
                 if (!gId.isNullOrBlank()) {
@@ -748,23 +819,16 @@ class AiraCoreService : Service() {
                 if (calls != null && calls.length() > 0) {
                     val responses = JSONArray()
                     for (i in 0 until calls.length()) {
-                        val fc = calls.getJSONObject(i)
+                        val fc = calls.optJSONObject(i) ?: continue
                         val id = fc.optString("id", "c$i")
                         val name = fc.optString("name", "")
                         val args = fc.optJSONObject("args") ?: JSONObject()
                         turnLocalDispatched = true
-                        val recentlyHandledLocally = (System.currentTimeMillis() - lastLocalExecMs) < 4000L
-                        val result = if (recentlyHandledLocally && name in listOf("play_youtube", "make_call", "send_whatsapp", "open_app", "set_flashlight", "set_volume")) {
+                        val recentlyHandledLocally = (System.currentTimeMillis() - lastLocalExecMs) < 2200L
+                        val result = if (recentlyHandledLocally && name in listOf("play_youtube", "make_call", "send_whatsapp", "open_app", "set_flashlight", "set_volume", "pilot_action")) {
                             "Already executed instantly on-device"
                         } else {
-                            var res = "Done"
-                            val latch = java.util.concurrent.CountDownLatch(1)
-                            mainHandler.post {
-                                try { res = executeToolCall(name, args) } catch (_: Exception) {}
-                                latch.countDown()
-                            }
-                            try { latch.await(450L, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
-                            res
+                            try { executeToolCall(name, args) } catch (e: Exception) { "FAIL: ${e.message}" }
                         }
                         emitState("executed", 0.6f, result, lastLatencyMs)
                         responses.put(JSONObject().apply {
@@ -782,7 +846,7 @@ class AiraCoreService : Service() {
 
             if (sc.optBoolean("interrupted", false)) {
                 flushAudioPlayer()
-                outBuf.clear()
+                outBuf.setLength(0)
                 turnLocalDispatched = false
                 emitState("listening", 0.25f, "", lastLatencyMs)
                 return
@@ -795,11 +859,29 @@ class AiraCoreService : Service() {
                 val full = inBuf.toString().trim()
                 val low = full.lowercase()
                 if (low == "bas" || low.endsWith(" bas") || low.contains("बस") || low.contains("stop listening") || low.contains("band karo") || low.contains("बंद करो")) {
-                    inBuf.clear()
+                    inBuf.setLength(0)
                     turnLocalDispatched = false
                     stopLiveSession(keepForeground = false)
                     clipCache.playOrHaptic("theek_hai")
                     return
+                }
+                // Fire unambiguous instant commands immediately on transcript arrival (zero wait for Gemini!)
+                if (!turnLocalDispatched && full.length >= 5 && (System.currentTimeMillis() - lastLocalExecMs) > 650L) {
+                    val isInstantCmd = Regex("(scroll down|scroll up|neeche scroll|upar scroll|go back|back karo|go home|home screen|screenshot|lock screen|torch on|torch off|flashlight on|flashlight off|volume up|volume down|recents|undo karo|apna test chalao|नीचे स्क्रॉल|ऊपर स्क्रॉल|पीछे जाओ|होम स्क्रीन|स्क्रीनशॉट|टॉर्च)").containsMatchIn(low)
+                    if (isInstantCmd) {
+                        turnLocalDispatched = true
+                        localExecPool.execute {
+                            try {
+                                val r = localRouter.tryHandle(full)
+                                if (r.handled) {
+                                    lastLocalExecMs = System.currentTimeMillis()
+                                    emitState("executed", 0.65f, r.reply, 20L)
+                                } else {
+                                    turnLocalDispatched = false
+                                }
+                            } catch (_: Exception) { turnLocalDispatched = false }
+                        }
+                    }
                 }
             }
 
@@ -814,7 +896,7 @@ class AiraCoreService : Service() {
             if (parts != null) {
                 tryEarlyLocalDispatch()
                 for (i in 0 until parts.length()) {
-                    val b64 = parts.getJSONObject(i).optJSONObject("inlineData")?.optString("data", "") ?: ""
+                    val b64 = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data", "") ?: ""
                     if (b64.isNotEmpty()) {
                         val pcm = Base64.decode(b64, Base64.DEFAULT)
                         if (!firstAudioLogged && userSpeechEndMs > 0L) {
@@ -826,6 +908,7 @@ class AiraCoreService : Service() {
                         lastActivityMs = System.currentTimeMillis()
                         val amp = computeRms(pcm, pcm.size)
                         emitState("speaking", (amp * 3.0f).coerceIn(0.18f, 1f), outBuf.toString().takeLast(220), lastLatencyMs)
+                        while (playQueue.size >= 40) { playQueue.poll() }
                         playQueue.offer(pcm)
                     }
                 }
@@ -840,9 +923,9 @@ class AiraCoreService : Service() {
                     val spoken = inBuf.toString().trim()
                     if (spoken.length >= 4) {
                         db.logTurn("User", spoken)
-                        if (!turnLocalDispatched && (System.currentTimeMillis() - lastLocalExecMs) > 3500L) {
+                        if (!turnLocalDispatched && (System.currentTimeMillis() - lastLocalExecMs) > 700L) {
                             turnLocalDispatched = true
-                            mainHandler.post {
+                            localExecPool.execute {
                                 try {
                                     val r = localRouter.tryHandle(spoken)
                                     if (r.handled) {
@@ -853,12 +936,12 @@ class AiraCoreService : Service() {
                             }
                         }
                     }
-                    inBuf.clear()
+                    inBuf.setLength(0)
                 }
                 turnLocalDispatched = false
                 if (outBuf.isNotBlank()) {
                     db.logTurn("Aira", outBuf.toString().trim())
-                    outBuf.clear()
+                    outBuf.setLength(0)
                 }
             }
         } catch (_: Exception) {}
@@ -869,8 +952,8 @@ class AiraCoreService : Service() {
         val spoken = inBuf.toString().trim()
         if (spoken.length < 4) return
         turnLocalDispatched = true
-        if ((System.currentTimeMillis() - lastLocalExecMs) <= 3500L) return
-        mainHandler.post {
+        if ((System.currentTimeMillis() - lastLocalExecMs) <= 700L) return
+        localExecPool.execute {
             try {
                 val r = localRouter.tryHandle(spoken)
                 if (r.handled) {
@@ -881,7 +964,16 @@ class AiraCoreService : Service() {
         }
     }
 
+    @Volatile private var lastAmpEmitMs = 0L
+    @Volatile private var lastEmittedState = ""
+    @Volatile private var lastEmittedCaption = ""
     private fun emitState(state: String, amp: Float, caption: String, latMs: Long, uiTrigger: String = "") {
+        val now = System.currentTimeMillis()
+        val isHighFreqAmpOnly = (state == lastEmittedState && caption == lastEmittedCaption && uiTrigger.isEmpty() && (state == "listening" || state == "speaking"))
+        if (isHighFreqAmpOnly && (now - lastAmpEmitMs) < 85L) return
+        lastAmpEmitMs = now
+        lastEmittedState = state
+        lastEmittedCaption = caption
         mainHandler.post { listener?.onStateUpdate(state, amp, caption, latMs, uiTrigger) }
     }
 
@@ -912,13 +1004,18 @@ class AiraCoreService : Service() {
     }
 
     private fun updateNotification(statusText: String) {
-        getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(statusText))
+        try { getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(statusText)) } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
         isRunning = false
+        mainHandler.removeCallbacksAndMessages(null)
         porcupine?.stop()
         stopLiveSession(keepForeground = false)
+        try { unregisterReceiver(unlockReceiver) } catch (_: Exception) {}
+        try { localExecPool.shutdownNow() } catch (_: Exception) {}
+        try { client.dispatcher.executorService.shutdown() } catch (_: Exception) {}
+        try { client.connectionPool.evictAll() } catch (_: Exception) {}
         try { db.close() } catch (_: Exception) {}
         super.onDestroy()
     }

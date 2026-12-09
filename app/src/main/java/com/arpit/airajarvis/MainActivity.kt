@@ -87,11 +87,11 @@ class MainActivity : AppCompatActivity() {
         val cb = filePathCallback
         filePathCallback = null
         if (cb == null) return@registerForActivityResult
-        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+        val data = result.data
+        if (result.resultCode != Activity.RESULT_OK || data == null) {
             cb.onReceiveValue(null)
             return@registerForActivityResult
         }
-        val data = result.data!!
         val uris = mutableListOf<Uri>()
         val clip = data.clipData
         if (clip != null && clip.itemCount > 0) {
@@ -200,7 +200,7 @@ class MainActivity : AppCompatActivity() {
             lastVolDownMs = now
             if (volDownCount >= 3) {
                 volDownCount = 0
-                startActivity(Intent(this, EmergencyRescueActivity::class.java))
+                try { startActivity(Intent(this, EmergencyRescueActivity::class.java)) } catch (_: Exception) {}
                 return true
             }
         }
@@ -211,7 +211,7 @@ class MainActivity : AppCompatActivity() {
         val i = Intent(this, FakeCallActivity::class.java).apply {
             putExtra("caller", caller)
         }
-        startActivity(i)
+        try { startActivity(i) } catch (_: Exception) {}
     }
 
     private fun openInExternalBrowser(url: String) {
@@ -240,6 +240,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         val s = webView.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -407,8 +408,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
         if (coreBound) { coreService?.setStateListener(null); try { unbindService(coreConn) } catch (_: Exception) {}; coreBound = false }
         scope.cancel()
+        try { webView.removeJavascriptInterface("AiraJarvis") } catch (_: Exception) {}
         webView.destroy()
         super.onDestroy()
     }

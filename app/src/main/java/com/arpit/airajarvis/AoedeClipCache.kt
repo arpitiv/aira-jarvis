@@ -63,10 +63,11 @@ class AoedeClipCache(private val ctx: Context) {
             return false
         }
         Thread {
+            var track: AudioTrack? = null
             try {
                 val bytes = f.readBytes()
                 val minBuf = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                val track = AudioTrack.Builder()
+                track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -86,10 +87,11 @@ class AoedeClipCache(private val ctx: Context) {
                 track.play()
                 track.write(bytes, 0, bytes.size)
                 Thread.sleep((bytes.size / 48L).coerceIn(150L, 2800L))
-                track.stop()
-                track.release()
             } catch (_: Exception) {
                 vibrateCue()
+            } finally {
+                try { track?.stop() } catch (_: Exception) {}
+                try { track?.release() } catch (_: Exception) {}
             }
         }.start()
         return true
@@ -154,7 +156,7 @@ class AoedeClipCache(private val ctx: Context) {
                     val parts = sc.optJSONObject("modelTurn")?.optJSONArray("parts")
                     if (parts != null) {
                         for (i in 0 until parts.length()) {
-                            val b64 = parts.getJSONObject(i).optJSONObject("inlineData")?.optString("data", "") ?: ""
+                            val b64 = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data", "") ?: ""
                             if (b64.isNotEmpty()) buf.write(Base64.decode(b64, Base64.DEFAULT))
                         }
                     }
@@ -179,10 +181,10 @@ class AoedeClipCache(private val ctx: Context) {
             @Suppress("DEPRECATION")
             val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+                try { v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)) } catch (_: Exception) {}
             } else {
                 @Suppress("DEPRECATION")
-                v.vibrate(ms)
+                try { v.vibrate(ms) } catch (_: Exception) {}
             }
         } catch (_: Exception) {}
     }

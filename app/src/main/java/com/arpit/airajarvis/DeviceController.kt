@@ -21,7 +21,7 @@ import java.util.Locale
 class DeviceController(private val ctx: Context, private val window: Window?) {
 
     fun isOffline(): Boolean {
-        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
         val net = cm.activeNetwork ?: return true
         val caps = cm.getNetworkCapabilities(net) ?: return true
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -30,7 +30,7 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
     fun setTorch(on: Boolean): String {
         if (!PrivacyPrefs.isEnabled(ctx, "perm_torch")) return "Torch toggle is OFF in Privacy Center"
         return try {
-            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return "Camera unavailable"
             val id = cm.cameraIdList.firstOrNull() ?: return "No flash found"
             cm.setTorchMode(id, on)
             if (on) "🔦 Torch ON!" else "🔦 Torch OFF!"
@@ -41,7 +41,7 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
 
     fun adjustVolume(action: String): String {
         if (!PrivacyPrefs.isEnabled(ctx, "perm_volume")) return "Volume control is OFF in Privacy Center"
-        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "Audio unavailable"
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         return when (action) {
@@ -66,7 +66,7 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
 
     fun mediaControl(action: String): String {
         if (!PrivacyPrefs.isEnabled(ctx, "perm_media")) return "Media control is OFF in Privacy Center"
-        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "Audio unavailable"
         val code = when (action) {
             "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
             "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
@@ -81,10 +81,10 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
 
     fun setDnd(enable: Boolean): String {
         if (!PrivacyPrefs.isEnabled(ctx, "perm_dnd")) return "DND is OFF in Privacy Center"
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return "DND service unavailable"
         if (!nm.isNotificationPolicyAccessGranted) {
             val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(intent)
+            try { ctx.startActivity(intent) } catch (_: Exception) {}
             return "Allow Do Not Disturb access once for Study Mode"
         }
         nm.setInterruptionFilter(
@@ -142,15 +142,17 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
 
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return "Cannot open $query"
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(launch)
-        return "🚀 Opening ${match.loadLabel(pm)}"
+        return try {
+            ctx.startActivity(launch)
+            "🚀 Opening ${match.loadLabel(pm)}"
+        } catch (_: Exception) { "Could not open ${match.loadLabel(pm)}" }
     }
 
     fun getBatteryStatus(): String {
         val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val pct = if (level >= 0) (level * 100) / scale else -1
+        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
         return if (pct >= 0) "🔋 Battery: $pct%" else "Battery status unavailable"
     }
 
@@ -299,6 +301,12 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
         return try {
             ctx.startActivity(Intent(action).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
             "Opened $panel controls"
-        } catch (_: Exception) { "Could not open $panel settings" }
+        } catch (_: Exception) {
+            val fallback = if (p.contains("wifi") || p.contains("internet")) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_SETTINGS
+            try {
+                ctx.startActivity(Intent(fallback).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+                "Opened $panel settings"
+            } catch (_: Exception) { "Could not open $panel settings" }
+        }
     }
 }

@@ -17,8 +17,10 @@ object PilotBridge {
         val i = Intent(ctx, AccessibilityDisclosureActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        ctx.startActivity(i)
-        return "Opened Accessibility Prominent Disclosure"
+        return try {
+            ctx.startActivity(i)
+            "Opened Accessibility Prominent Disclosure"
+        } catch (_: Exception) { "Could not open Accessibility setup" }
     }
 
     fun runSelfTest(ctx: Context): String {

@@ -54,6 +54,12 @@ class AiraLiveWallpaperService : WallpaperService() {
             super.onSurfaceDestroyed(holder)
         }
 
+        override fun onDestroy() {
+            visible = false
+            handler.removeCallbacks(drawRunner)
+            super.onDestroy()
+        }
+
         private fun drawFrame() {
             val holder = surfaceHolder
             var c: Canvas? = null

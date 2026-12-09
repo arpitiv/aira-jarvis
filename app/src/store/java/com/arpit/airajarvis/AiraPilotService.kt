@@ -104,7 +104,7 @@ class AiraPilotService : AccessibilityService() {
                     val i = Intent(this, EmergencyRescueActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     }
-                    startActivity(i)
+                    try { startActivity(i) } catch (_: Exception) {}
                     return true
                 }
             }
@@ -112,11 +112,17 @@ class AiraPilotService : AccessibilityService() {
         return super.onKeyEvent(event)
     }
 
+    private fun isSensitivePkg(pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        val parts = pkg.lowercase().split('.', '_', '-')
+        return BANK_BLOCKLIST.any { kw -> parts.any { it == kw || (kw.length >= 4 && it.contains(kw)) } }
+    }
+
     fun isBlockedScreen(): Boolean {
-        if (BANK_BLOCKLIST.any { currentPkg.contains(it) }) return true
-        val root = rootInActiveWindow ?: return false
-        val pkg = root.packageName?.toString()?.lowercase() ?: ""
-        return BANK_BLOCKLIST.any { pkg.contains(it) }
+        val root = rootInActiveWindow
+        val activePkg = root?.packageName?.toString()?.lowercase() ?: ""
+        if (activePkg.isNotBlank()) return isSensitivePkg(activePkg)
+        return isSensitivePkg(currentPkg)
     }
 
     fun showActingNotification(stepLabel: String) {
@@ -222,15 +228,16 @@ class AiraPilotService : AccessibilityService() {
                     if (!arg.startsWith("CONFIRMED:")) {
                         "ASK_FIRST: WhatsApp message bhejne se pehle confirmation zaroori hai."
                     } else {
-                        val sendNode = findAcrossWindows(root!!, "Send")
+                        val r = root ?: return "FAIL: Active screen unavailable"
+                        val sendNode = findAcrossWindows(r, "Send")
                         if (sendNode != null && clickOrTapNode(sendNode, "Send")) {
                             log("whatsapp_confirmed_send"); "OK: WhatsApp message bhej diya"
                         } else "FAIL: Message type hai par Send button nahi mila"
                     }
                 }
-                "tap_text", "tap" -> tapWithSkillAndScroll(root!!, arg, allowScroll = false, longPress = false)
-                "scroll_find", "find_and_tap" -> tapWithSkillAndScroll(root!!, arg, allowScroll = true, longPress = false)
-                "long_press" -> tapWithSkillAndScroll(root!!, arg, allowScroll = false, longPress = true)
+                "tap_text", "tap" -> { val r = root ?: return "FAIL: Active screen unavailable"; tapWithSkillAndScroll(r, arg, allowScroll = false, longPress = false) }
+                "scroll_find", "find_and_tap" -> { val r = root ?: return "FAIL: Active screen unavailable"; tapWithSkillAndScroll(r, arg, allowScroll = true, longPress = false) }
+                "long_press" -> { val r = root ?: return "FAIL: Active screen unavailable"; tapWithSkillAndScroll(r, arg, allowScroll = false, longPress = true) }
                 "tap_xy" -> {
                     val parts = arg.split(",")
                     val x = parts.getOrNull(0)?.trim()?.toFloatOrNull()
@@ -240,7 +247,8 @@ class AiraPilotService : AccessibilityService() {
                     } else "FAIL: Invalid coordinates"
                 }
                 "type" -> {
-                    val focused = root!!.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(root, 0)
+                    val r = root ?: return "FAIL: Active screen unavailable"
+                    val focused = r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(r, 0)
                     if (focused != null) {
                         val b = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, arg) }
                         val ok = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
@@ -249,12 +257,14 @@ class AiraPilotService : AccessibilityService() {
                     } else "FAIL: No active text field found"
                 }
                 "read_screen" -> {
+                    val r = root ?: return "No readable text on screen"
                     val sb = StringBuilder()
-                    collectText(root!!, sb, 0)
+                    collectText(r, sb, 0)
                     sb.toString().take(420).ifBlank { "No readable text on screen" }
                 }
                 "has_text" -> {
-                    val hit = findAcrossWindows(root!!, arg)
+                    val r = root ?: return "FAIL: '$arg' not visible"
+                    val hit = findAcrossWindows(r, arg)
                     if (hit != null) "OK: Found '$arg'" else "FAIL: '$arg' not visible"
                 }
                 else -> "FAIL: Unknown pilot action: $action"
@@ -359,19 +369,27 @@ class AiraPilotService : AccessibilityService() {
         try {
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
+                    var hw: Bitmap? = null
+                    var sw: Bitmap? = null
+                    var scaled: Bitmap? = null
                     try {
-                        val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
+                        hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
                         if (hw != null) {
-                            val sw = hw.copy(Bitmap.Config.ARGB_8888, false)
-                            val scaled = Bitmap.createScaledBitmap(sw, 360, (360 * sw.height / sw.width.coerceAtLeast(1)).coerceAtLeast(1), true)
-                            val bos = ByteArrayOutputStream()
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 65, bos)
-                            out.set(Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP))
-                            scaled.recycle(); sw.recycle(); hw.recycle()
+                            sw = hw.copy(Bitmap.Config.ARGB_8888, false)
+                            if (sw != null) {
+                                scaled = Bitmap.createScaledBitmap(sw, 360, (360 * sw.height / sw.width.coerceAtLeast(1)).coerceAtLeast(1), true)
+                                val bos = ByteArrayOutputStream()
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 65, bos)
+                                out.set(Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP))
+                            }
                         }
-                        screenshot.hardwareBuffer.close()
-                    } catch (_: Exception) {}
-                    latch.countDown()
+                    } catch (_: Exception) {} finally {
+                        try { scaled?.recycle() } catch (_: Exception) {}
+                        try { sw?.recycle() } catch (_: Exception) {}
+                        try { hw?.recycle() } catch (_: Exception) {}
+                        try { screenshot.hardwareBuffer.close() } catch (_: Exception) {}
+                        latch.countDown()
+                    }
                 }
                 override fun onFailure(errorCode: Int) { latch.countDown() }
             })
@@ -422,7 +440,7 @@ class AiraPilotService : AccessibilityService() {
                 for (w in wins) {
                     val wr = w.root ?: continue
                     val pkg = wr.packageName?.toString()?.lowercase() ?: ""
-                    if (BANK_BLOCKLIST.any { pkg.contains(it) }) continue
+                    if (isSensitivePkg(pkg)) continue
                     val hits = try { wr.findAccessibilityNodeInfosByText(q) } catch (_: Exception) { null }
                     if (!hits.isNullOrEmpty()) return hits.first()
                     findNodeSmart(wr, q, 0)?.let { return it }

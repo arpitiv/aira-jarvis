@@ -56,7 +56,7 @@ class ProactiveCheckinWorker(
             return Result.success()
         }
 
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return Result.success()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(CHANNEL_ID, "AIRA Check-Ins", NotificationManager.IMPORTANCE_LOW)
             nm.createNotificationChannel(ch)
@@ -85,7 +85,7 @@ class ProactiveCheckinWorker(
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        nm.notify(NOTIF_ID, notif)
+        try { nm.notify(NOTIF_ID, notif) } catch (_: Exception) {}
         return Result.success()
     }
 }
