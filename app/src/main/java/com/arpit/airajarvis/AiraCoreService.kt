@@ -77,6 +77,9 @@ class AiraCoreService : Service() {
     lateinit var oracle: PatternOracleEngine
     lateinit var ctrl: DeviceController
     lateinit var registry: VoiceCommandRegistry
+    lateinit var localRouter: LocalCommandRouter
+    @Volatile private var lastLocalExecMs = 0L
+    @Volatile private var turnLocalDispatched = false
     lateinit var clipCache: AoedeClipCache
     private var porcupine: PorcupineWakeManager? = null
 
@@ -120,7 +123,8 @@ class AiraCoreService : Service() {
         db = AiraMemoryDb(this)
         oracle = PatternOracleEngine(db)
         ctrl = DeviceController(this, null)
-        registry = VoiceCommandRegistry(LocalCommandRouter(this, ctrl))
+        localRouter = LocalCommandRouter(this, ctrl)
+        registry = VoiceCommandRegistry(localRouter)
         clipCache = AoedeClipCache(this)
         createNotifChannel()
 
@@ -644,7 +648,20 @@ class AiraCoreService : Service() {
                         val id = fc.optString("id", "c$i")
                         val name = fc.optString("name", "")
                         val args = fc.optJSONObject("args") ?: JSONObject()
-                        val result = executeToolCall(name, args)
+                        turnLocalDispatched = true
+                        val recentlyHandledLocally = (System.currentTimeMillis() - lastLocalExecMs) < 4000L
+                        val result = if (recentlyHandledLocally && name in listOf("play_youtube", "make_call", "send_whatsapp", "open_app", "set_flashlight", "set_volume")) {
+                            "Already executed instantly on-device"
+                        } else {
+                            var res = "Done"
+                            val latch = java.util.concurrent.CountDownLatch(1)
+                            mainHandler.post {
+                                try { res = executeToolCall(name, args) } catch (_: Exception) {}
+                                latch.countDown()
+                            }
+                            try { latch.await(450L, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
+                            res
+                        }
                         emitState("executed", 0.6f, result, lastLatencyMs)
                         responses.put(JSONObject().apply {
                             put("id", id)
@@ -662,6 +679,7 @@ class AiraCoreService : Service() {
             if (sc.optBoolean("interrupted", false)) {
                 flushAudioPlayer()
                 outBuf.clear()
+                turnLocalDispatched = false
                 emitState("listening", 0.25f, "", lastLatencyMs)
                 return
             }
@@ -674,6 +692,7 @@ class AiraCoreService : Service() {
                 val low = full.lowercase()
                 if (low == "bas" || low.endsWith(" bas") || low.contains("बस") || low.contains("stop listening") || low.contains("band karo") || low.contains("बंद करो")) {
                     inBuf.clear()
+                    turnLocalDispatched = false
                     stopLiveSession(keepForeground = false)
                     clipCache.playOrHaptic("theek_hai")
                     return
@@ -682,12 +701,14 @@ class AiraCoreService : Service() {
 
             val outTx = sc.optJSONObject("outputTranscription")?.optString("text", "") ?: ""
             if (outTx.isNotBlank()) {
+                tryEarlyLocalDispatch()
                 outBuf.append(outTx)
                 emitState("speaking", 0.72f, outBuf.toString().takeLast(220), lastLatencyMs)
             }
 
             val parts = sc.optJSONObject("modelTurn")?.optJSONArray("parts")
             if (parts != null) {
+                tryEarlyLocalDispatch()
                 for (i in 0 until parts.length()) {
                     val b64 = parts.getJSONObject(i).optJSONObject("inlineData")?.optString("data", "") ?: ""
                     if (b64.isNotEmpty()) {
@@ -713,15 +734,47 @@ class AiraCoreService : Service() {
                 }
                 if (inBuf.isNotBlank()) {
                     val spoken = inBuf.toString().trim()
-                    if (spoken.length >= 4) db.logTurn("User", spoken)
+                    if (spoken.length >= 4) {
+                        db.logTurn("User", spoken)
+                        if (!turnLocalDispatched && (System.currentTimeMillis() - lastLocalExecMs) > 3500L) {
+                            turnLocalDispatched = true
+                            mainHandler.post {
+                                try {
+                                    val r = localRouter.tryHandle(spoken)
+                                    if (r.handled) {
+                                        lastLocalExecMs = System.currentTimeMillis()
+                                        emitState("executed", 0.65f, r.reply, 25L)
+                                    }
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
                     inBuf.clear()
                 }
+                turnLocalDispatched = false
                 if (outBuf.isNotBlank()) {
                     db.logTurn("Aira", outBuf.toString().trim())
                     outBuf.clear()
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    private fun tryEarlyLocalDispatch() {
+        if (turnLocalDispatched) return
+        val spoken = inBuf.toString().trim()
+        if (spoken.length < 4) return
+        turnLocalDispatched = true
+        if ((System.currentTimeMillis() - lastLocalExecMs) <= 3500L) return
+        mainHandler.post {
+            try {
+                val r = localRouter.tryHandle(spoken)
+                if (r.handled) {
+                    lastLocalExecMs = System.currentTimeMillis()
+                    emitState("executed", 0.65f, r.reply, 25L)
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     private fun emitState(state: String, amp: Float, caption: String, latMs: Long, uiTrigger: String = "") {

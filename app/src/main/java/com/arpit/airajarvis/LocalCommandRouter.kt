@@ -83,11 +83,11 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
             return RouteResult(true, "🌙 Sleep Mode ON! (Muted + 8% Brightness + DND)")
         }
 
-        // 2. TORCH / FLASHLIGHT
-        if (Regex("(torch|flashlight|flash|light).*(on|jala|chalu|open)|(on|jala|chalu).*(torch|flashlight)").containsMatchIn(s)) {
+        // 2. TORCH / FLASHLIGHT (Latin + Devanagari)
+        if (Regex("(torch|flashlight|flash|light|टॉर्च|फ्लैश|लाइट).*(on|jala|chalu|open|चालू|ऑन|जला)|(on|jala|chalu|चालू|ऑन|जला).*(torch|flashlight|टॉर्च|फ्लैश)").containsMatchIn(s)) {
             return RouteResult(true, ctrl.setTorch(true))
         }
-        if (Regex("(torch|flashlight|flash|light).*(off|band|bujha|close)|(off|band).*(torch|flashlight)").containsMatchIn(s)) {
+        if (Regex("(torch|flashlight|flash|light|टॉर्च|फ्लैश|लाइट).*(off|band|bujha|close|बंद|ऑफ|बुझा)|(off|band|बंद|ऑफ).*(torch|flashlight|टॉर्च|फ्लैश)").containsMatchIn(s)) {
             return RouteResult(true, ctrl.setTorch(false))
         }
 
@@ -150,23 +150,62 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
             return RouteResult(true, txt)
         }
 
-        // 8B. DIRECT VOICE-DIAL (100% Safe ACTION_DIAL)
-        val dialMatch = Regex("(?:call|dial|phone lagao)\\s+([+0-9][0-9\\s-]{5,15})").find(s)
-        if (dialMatch != null) {
-            val num = dialMatch.groupValues[1].replace(" ", "")
-            try {
-                val i = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num")).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                ctx.startActivity(i)
-                return RouteResult(true, "📞 Dialing $num")
-            } catch (_: Exception) {}
+        // 8B. INSTANT YOUTUBE AUTO-PLAY (<50ms, Latin + Devanagari Hindi)
+        val hasYt = s.contains("youtube") || s.contains("yt ") || s.contains("यूट्यूब") || s.contains("यूटूब")
+        if (hasYt) {
+            val ytMatch = Regex("(?:youtube|yt|यूट्यूब|यूटूब)\\s*(?:pe|par|me|on|पे|पर|में)?\\s*(.+?)(?:\\s*(?:chalao|play|lagao|bajao|sunao|चलाओ|लगाओ|बजाओ|सुनाओ|प्ले))?$|(?:play|chalao|lagao|चलाओ|लगाओ|बजाओ)\\s+(.+?)\\s+(?:on\\s+)?(?:youtube|yt|यूट्यूब|यूटूब)").find(s)
+            if (ytMatch != null) {
+                val q = (ytMatch.groupValues[1].ifEmpty { ytMatch.groupValues[2] })
+                    .replace(Regex("(chalao|play|lagao|bajao|sunao|karo|please|aira|youtube|yt|यूट्यूब|यूटूब|चलाओ|लगाओ|बजाओ|सुनाओ|करो|दो|पे|पर|में|प्लिज|आयरा)"), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (q.length >= 2) return RouteResult(true, ctrl.playYouTube(q))
+            }
         }
 
-        // 9. OPEN ANY APP
-        val openMatch = Regex("(?:open|kholo|khol|launch)\\s+([a-z0-9 ]{2,20})").find(s)
+        // 8C. INSTANT WHATSAPP MESSAGE (<50ms, Latin + Devanagari Hindi)
+        val waMatch = Regex("(?:whatsapp|whats app|व्हाट्सएप|व्हाट्सऐप|वाट्सएप)\\s*(?:pe|par|me|to|पे|पर|में)?\\s*([^\\n]{2,25}?)\\s*(?:ko|को|saying|message|msg|मैसेज|bol|bhejo|भेजो|likho|लिखो)\\s+(.+)").find(s)
+        if (waMatch != null) {
+            val target = waMatch.groupValues[1].trim()
+            val msg = waMatch.groupValues[2]
+                .replace(Regex("^(?:ki|कि|that|karo|करो|do|दो|मैसेज|message|msg|भेजो|bhejo)\\s+"), "")
+                .replace(Regex("\\s+(?:bhejo|भेजो|karo|करो|kar do|कर दो)$"), "")
+                .trim()
+            if (msg.isNotEmpty()) return RouteResult(true, ctrl.openWhatsAppMessage(target, msg))
+        }
+
+        // 8D. INSTANT DIRECT CALL BY PHONE NUMBER OR CONTACT NAME (<50ms, Latin + Devanagari)
+        val numCallMatch = Regex("(?:call|dial|phone\\s*lagao|ring|कॉल|फोन)\\s*(?:on|to|at|करो|लगाओ|पर)?\\s*([+0-9][0-9\\s-]{5,15})").find(s)
+        if (numCallMatch != null) {
+            val num = numCallMatch.groupValues[1].replace(" ", "")
+            return RouteResult(true, ctrl.dialNumber(num))
+        }
+        val nameCallMatch = Regex("(?:call|phone\\s*lagao|कॉल\\s*करो|फोन\\s*लगाओ)\\s+([a-z0-9\\u0900-\\u097F ]{2,24})|([a-z0-9\\u0900-\\u097F ]{2,24})\\s+(?:ko|को)\\s+(?:call|phone|कॉल|फोन)\\s*(?:karo|laga|lagao|kar|करो|लगाओ|लगा)").find(s)
+        if (nameCallMatch != null) {
+            val target = (nameCallMatch.groupValues[1].ifEmpty { nameCallMatch.groupValues[2] })
+                .replace(Regex("(karo|lagao|kar|please|aira|phone|करो|लगाओ|लगा|दो|आयरा|कॉल|फोन|को)"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (target.length >= 2 && target != "back" && target != "cancel") {
+                return RouteResult(true, ctrl.dialNumber(target))
+            }
+        }
+
+        // 9. OPEN ANY APP (Latin + Devanagari aliases)
+        val openMatch = Regex("(?:open|kholo|khol|launch|खोलो|ओपन)\\s+([a-z0-9\\u0900-\\u097F ]{2,22})|([a-z0-9\\u0900-\\u097F ]{2,22})\\s+(?:खोलो|ओपन\\s*करो)").find(s)
         if (openMatch != null) {
-            val appName = openMatch.groupValues[1].replace("app", "").trim()
+            val rawApp = (openMatch.groupValues[1].ifEmpty { openMatch.groupValues[2] })
+                .replace(Regex("(app|ऐप|एप्प|करो|दो|आयरा|aira)"), "")
+                .trim()
+            val appAliases = mapOf(
+                "यूट्यूब" to "youtube", "यूटूब" to "youtube",
+                "व्हाट्सएप" to "whatsapp", "व्हाट्सऐप" to "whatsapp", "वाट्सएप" to "whatsapp",
+                "इंस्टाग्राम" to "instagram", "इंस्टा" to "instagram",
+                "स्पॉटिफाई" to "spotify", "कैमरा" to "camera",
+                "क्रोम" to "chrome", "गैलरी" to "gallery",
+                "सेटिंग्स" to "settings", "टेलीग्राम" to "telegram", "मैप्स" to "maps"
+            )
+            val appName = appAliases[rawApp] ?: rawApp
             if (appName.isNotEmpty()) return RouteResult(true, ctrl.openAppByName(appName))
         }
 

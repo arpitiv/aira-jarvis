@@ -264,7 +264,10 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
     }
 
     fun openWhatsAppMessage(phoneOrName: String, message: String): String {
-        val digits = phoneOrName.replace(Regex("[^0-9]"), "")
+        var digits = phoneOrName.replace(Regex("[^0-9]"), "")
+        if (digits.length < 10 && phoneOrName.isNotBlank()) {
+            digits = lookupContactPhone(phoneOrName).replace(Regex("[^0-9]"), "")
+        }
         return try {
             val i = if (digits.length >= 10) {
                 val full = if (digits.length == 10) "91$digits" else digits
