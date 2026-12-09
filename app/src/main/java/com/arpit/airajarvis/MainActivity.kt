@@ -14,6 +14,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -131,6 +134,7 @@ class MainActivity : AppCompatActivity() {
         setupWebView()
         setupBackNavigation()
         handleWidgetAction(intent)
+        checkForApkUpdate()
     }
 
 
@@ -385,6 +389,75 @@ class MainActivity : AppCompatActivity() {
             .setView(container)
             .setPositiveButton("Done", null)
             .show()
+    }
+
+    private fun checkForApkUpdate() {
+        Thread {
+            try {
+                val currentVer = try {
+                    packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+                } catch (_: Exception) { "0.0.0" }
+                val conn = (URL("https://api.github.com/repos/arpitiv/aira-jarvis/releases/latest").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "AIRA-Android")
+                }
+                if (conn.responseCode != 200) { conn.disconnect(); return@Thread }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val json = JSONObject(body)
+                val latestVer = json.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
+                if (latestVer.isBlank() || !isNewerVersion(latestVer, currentVer)) return@Thread
+
+                var apkUrl = "https://github.com/arpitiv/aira-jarvis/releases/latest/download/AIRA-Direct-1Tap.apk"
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val name = a.optString("name", "")
+                        if (name.equals("AIRA-Direct-1Tap.apk", ignoreCase = true)) {
+                            val dl = a.optString("browser_download_url", "")
+                            if (dl.startsWith("https://")) apkUrl = dl
+                            break
+                        }
+                    }
+                }
+                val finalUrl = apkUrl
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    try {
+                        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle("Update Available · v$latestVer")
+                            .setMessage("AIRA v$latestVer is ready. Tap Update Now to download and install over your current app without losing any data.")
+                            .setPositiveButton("Update Now") { _, _ ->
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl)))
+                                } catch (_: Exception) {
+                                    showStatus("Download from Releases: v$latestVer")
+                                }
+                            }
+                            .setNegativeButton("Later", null)
+                            .show()
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {
+                // Silent fail when offline or rate-limited
+            }
+        }.start()
+    }
+
+    private fun isNewerVersion(latest: String, current: String): Boolean {
+        val lParts = latest.split(".").map { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+        val cParts = current.split(".").map { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(lParts.size, cParts.size)
+        for (i in 0 until maxLen) {
+            val l = lParts.getOrElse(i) { 0 }
+            val c = cParts.getOrElse(i) { 0 }
+            if (l != c) return l > c
+        }
+        return false
     }
 
     private fun showStatus(msg: String) {
