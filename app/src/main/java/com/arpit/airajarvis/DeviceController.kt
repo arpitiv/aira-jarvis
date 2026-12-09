@@ -162,21 +162,32 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
     fun playYouTube(query: String): String {
         val q = query.trim()
         return try {
-            val yt = Intent(Intent.ACTION_SEARCH).apply {
+            val autoPlay = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
                 setPackage("com.google.android.youtube")
+                putExtra(android.app.SearchManager.QUERY, q)
                 putExtra("query", q)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            ctx.startActivity(yt)
-            "Searching YouTube for $q"
+            ctx.startActivity(autoPlay)
+            "Playing $q on YouTube"
         } catch (_: Exception) {
             try {
-                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))).apply {
+                val yt = Intent(Intent.ACTION_SEARCH).apply {
+                    setPackage("com.google.android.youtube")
+                    putExtra("query", q)
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
-                ctx.startActivity(web)
-                "Opened YouTube for $q"
-            } catch (_: Exception) { "Could not open YouTube" }
+                ctx.startActivity(yt)
+                "Searching YouTube for $q"
+            } catch (_: Exception) {
+                try {
+                    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    ctx.startActivity(web)
+                    "Opened YouTube for $q"
+                } catch (_: Exception) { "Could not open YouTube" }
+            }
         }
     }
 
@@ -236,7 +247,11 @@ class DeviceController(private val ctx: Context, private val window: Window?) {
             clean = lookupContactPhone(phone)
         }
         return try {
-            val i = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+            val canDirectCall = clean.isNotEmpty() && androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx, android.Manifest.permission.CALL_PHONE
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val action = if (canDirectCall) Intent.ACTION_CALL else Intent.ACTION_DIAL
+            val i = Intent(action, Uri.parse("tel:$clean")).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             ctx.startActivity(i)

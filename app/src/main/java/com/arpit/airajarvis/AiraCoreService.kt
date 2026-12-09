@@ -561,8 +561,8 @@ class AiraCoreService : Service() {
                             put("disabled", false)
                             put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                             put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                            put("prefixPaddingMs", 180)
-                            put("silenceDurationMs", 180)
+                            put("prefixPaddingMs", 140)
+                            put("silenceDurationMs", 150)
                         })
                     })
                     put("contextWindowCompression", JSONObject().apply {

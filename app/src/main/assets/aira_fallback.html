@@ -4003,7 +4003,8 @@ let sfHoloActive = false;
   function animate() {
     requestAnimationFrame(animate);
     const hud = $("scifiHud");
-    if (!hud || hud.classList.contains("hidden") || document.hidden) return;
+    const wOv = $("sfWorldOverlay");
+    if (!hud || hud.classList.contains("hidden") || (wOv && !wOv.classList.contains("hidden")) || document.hidden) return;
 
     const w = window.innerWidth, h = window.innerHeight;
     mx += (tx - mx) * 0.07;
@@ -5199,7 +5200,7 @@ if ($("sfNodeBrain")) {
       </div>`).join("");
 
     const appsHtml = installedApps.length
-      ? installedApps.slice(0, 30).map((a) => {
+      ? installedApps.map((a) => {
           const on = Boolean(connectedApps[a.pkg]);
           return `<label style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:11.5px">
             <span style="color:#e2e8f0">${a.label}</span>
@@ -5483,7 +5484,7 @@ setTimeout(() => {
 
 
 // ==================== v27.0 FINAL: 1.8s BOOT, GESTURES, 60FPS LIFE MAP, PARALLEL WORLD & DEBUG ====================
-const UI_VERSION_LABEL = "UI v30.1";
+const UI_VERSION_LABEL = "UI v30.4";
 
 window._sfSnapCameraInto = function(targetId) {
   let c = document.getElementById("_sfCamSnapIn");
@@ -5986,5 +5987,80 @@ runParallelWorld = async function(customPrompt) {
 };
 
 </script>
+
+<!-- AIRA v30.4 In-App Update Notification Banner (Zero-Polling, Flavor-Aware) -->
+<div id="airaUpdateBanner" style="display:none;position:fixed;top:12px;left:12px;right:12px;z-index:99999;background:linear-gradient(135deg,rgba(4,16,32,0.96),rgba(6,28,54,0.96));border:1px solid rgba(0,229,255,0.55);border-radius:14px;padding:10px 12px;box-shadow:0 8px 28px rgba(0,229,255,0.18);backdrop-filter:blur(10px);align-items:center;gap:10px;font-family:system-ui,-apple-system,sans-serif;">
+  <div style="flex:1;min-width:0;">
+    <div id="airaUpdTitle" style="color:#00e5ff;font-size:12px;font-weight:700;letter-spacing:0.06em;">✨ AIRA UPDATE AVAILABLE</div>
+    <div id="airaUpdSub" style="color:#cbd5e1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Tap to download &amp; update in-place (data stays safe)</div>
+  </div>
+  <button id="airaUpdBtn" type="button" style="background:linear-gradient(135deg,#00e5ff,#0284c7);color:#020617;border:none;border-radius:9px;padding:7px 11px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">⬇ UPDATE</button>
+  <button id="airaUpdClose" type="button" aria-label="Dismiss update" style="background:transparent;color:#94a3b8;border:none;font-size:15px;padding:2px 6px;cursor:pointer;">✕</button>
+</div>
+<script>
+(function(){
+  function parseSemver(v){
+    var m = String(v || '').match(/(\d+)\.(\d+)\.(\d+)/);
+    return m ? [parseInt(m[1],10), parseInt(m[2],10), parseInt(m[3],10)] : [0,0,0];
+  }
+  function isNewer(latest, current){
+    for(var i=0;i<3;i++){
+      if(latest[i] > current[i]) return true;
+      if(latest[i] < current[i]) return false;
+    }
+    return false;
+  }
+  function checkAiraUpdate(){
+    try{
+      var jb = window.AiraJarvis || window.JarvisBridge;
+      if(!jb || typeof jb.getApkVersion !== 'function') return;
+      var curStr = String(jb.getApkVersion() || '');
+      var curVer = parseSemver(curStr);
+      if(curVer[0] === 0 && curVer[1] === 0 && curVer[2] === 0) return;
+      var isStore = curStr.toLowerCase().indexOf('store') !== -1;
+
+      fetch('https://api.github.com/repos/arpitiv/aira-jarvis/releases/latest', { cache: 'no-store' })
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(rel){
+          if(!rel || !rel.tag_name) return;
+          var latestTag = String(rel.tag_name);
+          var latestVer = parseSemver(latestTag);
+          if(!isNewer(latestVer, curVer)) return;
+
+          var banner = document.getElementById('airaUpdateBanner');
+          var title = document.getElementById('airaUpdTitle');
+          var btn = document.getElementById('airaUpdBtn');
+          var close = document.getElementById('airaUpdClose');
+          if(!banner || !title || !btn) return;
+
+          title.textContent = '✨ AIRA ' + latestTag + ' UPDATE AVAILABLE';
+          banner.style.display = 'flex';
+
+          var apkUrl = isStore
+            ? 'https://github.com/arpitiv/aira-jarvis/releases/latest/download/AIRA-Store-Full.apk'
+            : 'https://github.com/arpitiv/aira-jarvis/releases/latest/download/AIRA-Direct-1Tap.apk';
+
+          btn.onclick = function(){
+            if(jb && typeof jb.openExternalUrl === 'function'){
+              jb.openExternalUrl(apkUrl);
+            } else {
+              window.open(apkUrl, '_blank');
+            }
+          };
+          if(close){
+            close.onclick = function(){ banner.style.display = 'none'; };
+          }
+        })
+        .catch(function(){});
+    }catch(e){}
+  }
+  if(document.readyState === 'complete'){
+    setTimeout(checkAiraUpdate, 2500);
+  } else {
+    window.addEventListener('load', function(){ setTimeout(checkAiraUpdate, 2500); });
+  }
+})();
+</script>
+
 </body>
 </html>

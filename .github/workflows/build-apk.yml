@@ -1,4 +1,4 @@
-name: Build AIRA v2.4.0 (Store + Direct + Public Release)
+name: Build AIRA v2.4.1 (Store + Direct + Public Release)
 
 on:
   push:
@@ -50,22 +50,22 @@ jobs:
       - name: Upload Store APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.4.0-STORE-APK
+          name: AIRA-v2.4.1-STORE-APK
           path: AIRA-Store-Full.apk
 
       - name: Upload Direct APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AIRA-v2.4.0-DIRECT-APK
+          name: AIRA-v2.4.1-DIRECT-APK
           path: AIRA-Direct-1Tap.apk
 
       - name: Publish Public GitHub Release (No-Login 1-Click Links for Friends)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.0"
+          TAG="v2.4.1"
           gh release delete "$TAG" -y || true
           gh release create "$TAG" AIRA-Direct-1Tap.apk AIRA-Store-Full.apk \
-            --title "AIRA OS v2.4.0 (Direct + Store Full)" \
+            --title "AIRA OS v2.4.1 (Direct + Store Full)" \
             --notes "100% private, zero-server personal AI OS. Use AIRA-Direct-1Tap.apk for 1-tap install, or AIRA-Store-Full.apk with Shizuku + Install with Options for full Phone Pilot." \
             --latest
