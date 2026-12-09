@@ -26,12 +26,30 @@ class AoedeClipCache(private val ctx: Context) {
 
     private val clipPrompts = mapOf(
         "haan" to "Say only one warm word: Haan.",
+        "haan_bolo" to "Say only two warm Hinglish words: Haan, bolo.",
+        "subah" to "Say one short warm Hinglish line: Good morning, batao kya karna hai?",
+        "shaam" to "Say one short warm Hinglish line: Shaam ho gayi, Focus Lock on karun?",
+        "raat" to "Say one short warm Hinglish line: Raat ho gayi, bolo kya help karun?",
         "ho_gaya" to "Say only two short words: Ho gaya.",
         "ek_second" to "Say only two short words: Ek second.",
         "theek_hai" to "Say only two short words: Theek hai.",
         "alarm" to "Say shortly: Alarm baj raha hai, uth jao.",
         "reminder" to "Say shortly: AIRA reminder time."
     )
+
+    fun pickContextGreetingId(hour: Int): String = when {
+        hour in 5..11 -> "subah"
+        hour in 17..20 -> "shaam"
+        hour >= 21 || hour <= 4 -> "raat"
+        else -> "haan_bolo"
+    }
+
+    fun getGreetingText(id: String): String = when (id) {
+        "subah" -> "Good morning, batao kya karna hai?"
+        "shaam" -> "Shaam ho gayi, Focus Lock on karun?"
+        "raat" -> "Raat ho gayi, bolo kya help karun?"
+        else -> "Haan, bolo."
+    }
 
     fun hasClip(id: String): Boolean {
         val f = File(dir, "$id.pcm")
@@ -156,15 +174,15 @@ class AoedeClipCache(private val ctx: Context) {
         try { ws.close(1000, "done") } catch (_: Exception) {}
     }
 
-    private fun vibrateCue() {
+    fun vibrateCue(ms: Long = 22L) {
         try {
             @Suppress("DEPRECATION")
             val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
+                v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
                 @Suppress("DEPRECATION")
-                v.vibrate(25)
+                v.vibrate(ms)
             }
         } catch (_: Exception) {}
     }

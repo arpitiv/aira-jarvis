@@ -209,6 +209,57 @@ class LocalCommandRouter(private val ctx: Context, private val ctrl: DeviceContr
             if (appName.isNotEmpty()) return RouteResult(true, ctrl.openAppByName(appName))
         }
 
+        // 9B. EXECUTIVE SELF-TEST VOICE COMMAND ("Aira, apna test chalao")
+        if (Regex("(apna test chalao|executive test|run self test|self test chalao|अपना टेस्ट चलाओ)").containsMatchIn(s)) {
+            val raw = ExecutiveSelfTest.runAll30Json(ctx, ctrl)
+            val obj = org.json.JSONObject(raw)
+            val p = obj.optInt("passed", 0)
+            val tot = obj.optInt("total", 30)
+            val ms = obj.optLong("durationMs", 0L)
+            return RouteResult(true, "Executive Self-Test complete: $p/$tot pass (${ms}ms). Details Debug screen me hain.")
+        }
+
+        // 9C. INSTANT VERIFIED PHONE PILOT ACTIONS (<50ms, Hinglish + Devanagari, via ExecutiveEngine)
+        if (Regex("(scroll down|neeche scroll|niche scroll|नीचे स्क्रॉल|नीचे करो)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "scroll_down").message)
+        }
+        if (Regex("(scroll up|upar scroll|ऊपर स्क्रॉल|ऊपर करो)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "scroll_up").message)
+        }
+        if (Regex("\\b(go back|back karo|peeche jao|piche jao)\\b|(पीछे जाओ|बैक करो)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "back").message)
+        }
+        if (Regex("\\b(go home|home screen|home jao)\\b|(होम स्क्रीन|होम पर जाओ)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "home").message)
+        }
+        if (Regex("\\b(recents|recent apps|recent kholo)\\b|(रीसेंट ऐप्स)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "recents").message)
+        }
+        if (Regex("(quick settings|notification shade|control center)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "quick_settings").message)
+        }
+        if (Regex("\\b(undo karo|undo last|wapas karo)\\b").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "undo").message)
+        }
+        if (Regex("(take screenshot|screenshot lo|स्क्रीनशॉट)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "screenshot").message)
+        }
+        if (Regex("(lock screen|phone lock|screen lock|फोन लॉक|स्क्रीन लॉक)").containsMatchIn(s)) {
+            return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "lock_screen").message)
+        }
+        val longMatch = Regex("(?:long press|hold)\\s+(?:on\\s+)?([a-z0-9\\u0900-\\u097F ]{2,28})").find(s)
+        if (longMatch != null) {
+            val target = longMatch.groupValues[1].replace(Regex("(karo|do|please|aira)"), "").trim()
+            if (target.length >= 2) return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "long_press", target).message)
+        }
+        val tapMatch = Regex("(?:tap|click|touch|टैप|क्लिक)\\s+(?:on\\s+)?([a-z0-9\\u0900-\\u097F ]{2,28})|([a-z0-9\\u0900-\\u097F ]{2,28})\\s+(?:pe|par|पर)\\s+(?:tap|click|टैप|क्लिक)\\s*(?:karo|करो)?").find(s)
+        if (tapMatch != null) {
+            val target = (tapMatch.groupValues[1].ifEmpty { tapMatch.groupValues[2] })
+                .replace(Regex("(karo|करो|do|दो|please|aira|आयरा)"), "")
+                .trim()
+            if (target.length >= 2) return RouteResult(true, ExecutiveEngine.executeSingle(ctx, ctrl, "tap_text", target).message)
+        }
+
         return RouteResult(false, "")
     }
 }

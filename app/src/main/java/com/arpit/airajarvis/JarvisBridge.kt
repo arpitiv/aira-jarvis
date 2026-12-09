@@ -2,6 +2,9 @@ package com.arpit.airajarvis
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import android.Manifest
 import android.content.Intent
 import android.webkit.JavascriptInterface
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +37,62 @@ class JarvisBridge(
 
     @JavascriptInterface fun isJarvisApk(): Boolean = true
     @JavascriptInterface fun isNativeCoreV2(): Boolean = true
-    @JavascriptInterface fun getApkVersion(): String = "2.4.2-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
+    @JavascriptInterface fun getApkVersion(): String = BuildConfig.VERSION_NAME + "-" + (if (BuildConfig.IS_STORE_BUILD) "store" else "direct")
+
+    @JavascriptInterface
+    fun getStorePermissionsStatusJson(): String {
+        val obj = JSONObject()
+        obj.put("isStore", BuildConfig.IS_STORE_BUILD)
+        if (!BuildConfig.IS_STORE_BUILD) return obj.toString()
+        fun hasP(p: String): Boolean =
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+        val exactAlarms = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            am?.canScheduleExactAlarms() == true
+        } else true
+        val accEnabled = try {
+            val enabled = android.provider.Settings.Secure.getString(
+                ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: ""
+            enabled.contains(ctx.packageName, ignoreCase = true)
+        } catch (_: Exception) { false }
+        obj.put("mic", hasP(android.Manifest.permission.RECORD_AUDIO))
+        obj.put("contacts", hasP(android.Manifest.permission.READ_CONTACTS))
+        obj.put("call", hasP(android.Manifest.permission.CALL_PHONE))
+        obj.put("sms", hasP(android.Manifest.permission.SEND_SMS))
+        obj.put("pilot", accEnabled)
+        obj.put("dnd", nm?.isNotificationPolicyAccessGranted == true)
+        obj.put("alarms", exactAlarms)
+        return obj.toString()
+    }
+
+    @JavascriptInterface
+    fun openPermissionTarget(target: String) {
+        scope.launch(Dispatchers.Main) {
+            try {
+                val intent = when (target) {
+                    "pilot" -> Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    "dnd" -> Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    "alarms" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + ctx.packageName))
+                    } else {
+                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))
+                    }
+                    "assistant" -> Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)
+                    else -> Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    val fb = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))
+                    fb.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(fb)
+                } catch (_: Exception) {}
+            }
+        }
+    }
     @JavascriptInterface fun isGuardianActive(): Boolean = false
     @JavascriptInterface fun getLatencyMs(): Long = AiraCoreService.lastLatencyMs
     @JavascriptInterface fun isSafeMode(): Boolean = CrashGuard.isSafeMode(ctx)
@@ -60,6 +118,56 @@ class JarvisBridge(
     @JavascriptInterface
     fun syncNativeKey(key: String, nick: String) {
         scope.launch(Dispatchers.Main) { coreProvider()?.saveApiKeyAndNick(key, nick) }
+    }
+
+    @JavascriptInterface
+    fun syncNativeBackupKey(backupKey: String) {
+        scope.launch(Dispatchers.Main) { coreProvider()?.saveBackupApiKey(backupKey) }
+    }
+
+
+
+    @JavascriptInterface
+    fun runExecutiveSelfTestJson(): String = ExecutiveSelfTest.runAll30Json(ctx, DeviceController(ctx, null))
+
+    @JavascriptInterface
+    fun getExecutiveLogJson(): String = ExecutiveEngine.getActionLogJson(ctx)
+
+    @JavascriptInterface
+    fun getExecutiveStatsJson(): String = ExecutiveEngine.getStatsJson(ctx)
+
+    @JavascriptInterface
+    fun isPilotWatchdogTripped(): Boolean = PilotBridge.isWatchdogTripped(ctx)
+
+    @JavascriptInterface
+    fun abortActivePilot() { PilotBridge.abortActivePilot() }
+
+    @JavascriptInterface
+    fun executePlanJson(planJson: String): String {
+        val r = ExecutiveEngine.executePlanJson(ctx, DeviceController(ctx, null), planJson)
+        return JSONObject().apply {
+            put("ok", r.ok); put("status", r.status); put("rung", r.rung)
+            put("msg", r.message); put("ms", r.durationMs)
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun getBootStatusJson(): String {
+        val hasMic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val hasKey = (coreProvider()?.getActiveApiKey() ?: "").isNotBlank()
+        val suggestion = DecisionEngine.getHomeSuggestion(ctx)
+        val autoListen = FeatureFlags.isEnabled(ctx, "auto_listen_on_open")
+        return JSONObject().apply {
+            put("hasMic", hasMic)
+            put("hasKey", hasKey)
+            put("suggestion", suggestion)
+            put("autoListen", autoListen)
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun triggerLightHaptic() {
+        coreProvider()?.clipCache?.vibrateCue(18L)
     }
 
     @JavascriptInterface

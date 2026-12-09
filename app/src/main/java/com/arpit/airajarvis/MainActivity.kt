@@ -49,11 +49,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var router: LocalCommandRouter
     private var coreService: AiraCoreService? = null
     private var coreBound = false
+    private var openedFromNotification = false
     private val coreConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val b = service as? AiraCoreService.LocalBinder ?: return
             coreService = b.getService()
             coreBound = true
+            // Parallel pre-warm: connect Gemini Live alongside <1.5s boot animation when auto_listen_on_open is ON
+            if (FeatureFlags.isEnabled(this@MainActivity, "auto_listen_on_open")) {
+                val hasMic = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                val hasKey = (coreService?.getApiKey() ?: "").isNotBlank()
+                if (hasMic && hasKey) {
+                    coreService?.startLiveSession(fromBoot = true, fromNotification = openedFromNotification)
+                }
+            }
             coreService?.setStateListener(object : AiraCoreService.CoreStateListener {
                 override fun onStateUpdate(state: String, amplitude: Float, caption: String, latencyMs: Long, uiTrigger: String) {
                     val safeCap = caption.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
@@ -116,6 +125,7 @@ class MainActivity : AppCompatActivity() {
         ctrl = DeviceController(this, window)
         router = LocalCommandRouter(this, ctrl)
 
+        openedFromNotification = intent?.getBooleanExtra("from_notification", false) == true || !intent?.getStringExtra("aira_action").isNullOrBlank()
         bindService(Intent(this, AiraCoreService::class.java), coreConn, Context.BIND_AUTO_CREATE)
         requestBasicPermissions()
         setupWebView()

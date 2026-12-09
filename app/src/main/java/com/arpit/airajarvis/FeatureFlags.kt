@@ -17,7 +17,9 @@ object FeatureFlags {
         "pack_student" to false,
         "decision_engine" to true,
         "focus_lock" to false,
-        "health_guardian" to true
+        "health_guardian" to true,
+        "screen_awareness" to false,
+        "auto_listen_on_open" to true
     )
 
     fun isEnabled(ctx: Context, key: String): Boolean {

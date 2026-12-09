@@ -71,6 +71,19 @@ object DecisionEngine {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean("beh_$actionKey", on).apply()
     }
 
+
+    fun getHomeSuggestion(ctx: Context): String {
+        if (!FeatureFlags.isEnabled(ctx, "decision_engine") || PrivacyPrefs.isGhostModeActive(ctx) || isSnoozed(ctx)) return ""
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val focusOn = FeatureFlags.isEnabled(ctx, "focus_lock")
+        return when {
+            hour in 17..20 && !focusOn -> "Evening focus ka time hai — Focus Lock on karun?"
+            hour in 6..10 -> "Morning focus slot active hai — aaj ka target set karein?"
+            hour >= 22 || hour < 5 -> "Late night ho rahi hai — rest aur neend ka dhyan rakho"
+            else -> ""
+        }
+    }
+
     // Score candidate action (0..100) and check Trust Ladder + caps + quiet hours
     fun evaluateCandidateJson(ctx: Context, actionKey: String, goalAlignment: Int, interruptionCost: Int, kyun: String): String {
         val out = JSONObject().apply {

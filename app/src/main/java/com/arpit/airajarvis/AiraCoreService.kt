@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
@@ -98,6 +99,8 @@ class AiraCoreService : Service() {
     @Volatile private var wsConnected = false
     @Volatile private var airaSpeaking = false
     @Volatile private var modelIdx = 0
+    private var useBackupKey = false
+    private var pendingBootGreetId: String? = null
     @Volatile private var userSpeechEndMs = 0L
     @Volatile private var firstAudioLogged = false
     @Volatile private var lastActivityMs = 0L
@@ -202,7 +205,35 @@ class AiraCoreService : Service() {
         getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit().putString("trusted_sos_num", num.trim()).apply()
     }
 
+    fun saveBackupApiKey(backupKey: String) {
+        val clean = backupKey.trim()
+        getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit().putString("backup_api_key", clean).apply()
+        if (clean.isBlank()) useBackupKey = false
+    }
+
     fun getApiKey(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("api_key", "") ?: ""
+    fun getBackupApiKey(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("backup_api_key", "") ?: ""
+
+    fun getActiveApiKey(): String {
+        val primary = getApiKey()
+        val backup = getBackupApiKey()
+        if (useBackupKey && backup.isNotBlank()) return backup
+        return primary.ifBlank { backup }
+    }
+
+    private fun computeReturnGapHint(): String {
+        val sp = getSharedPreferences("aira_core_secure", MODE_PRIVATE)
+        val prev = sp.getLong("last_seen_ms", 0L)
+        val now = System.currentTimeMillis()
+        sp.edit().putLong("last_seen_ms", now).apply()
+        if (prev <= 0L) return ""
+        val mins = (now - prev) / 60000L
+        return when {
+            mins >= 360 -> " | Continuity: User returned after ${mins / 60} hours; keep greeting warm and natural."
+            mins >= 25 -> " | Continuity: User returned after $mins minutes."
+            else -> ""
+        }
+    }
     fun getNick(): String = getSharedPreferences("aira_core_secure", MODE_PRIVATE).getString("nick", "Friend") ?: "Friend"
 
     fun runSelfTestJson(): String {
@@ -238,9 +269,27 @@ class AiraCoreService : Service() {
         }.toString()
     }
 
-    fun startLiveSession() {
+    fun shouldSkipSpokenGreeting(fromNotification: Boolean): Boolean {
+        if (fromNotification) return true
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am != null) {
+                if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return true
+                if (am.isMusicActive) return true
+                val mode = am.mode
+                if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE) return true
+            }
+        } catch (_: Exception) {}
+        val sp = getSharedPreferences("aira_core_secure", MODE_PRIVATE)
+        val lastGreet = sp.getLong("last_boot_greet_ms", 0L)
+        if (lastGreet > 0L && (System.currentTimeMillis() - lastGreet) < 10 * 60 * 1000L) return true
+        return false
+    }
+
+    @JvmOverloads
+    fun startLiveSession(fromBoot: Boolean = false, fromNotification: Boolean = false) {
         val t0 = System.currentTimeMillis()
-        val key = getApiKey()
+        val key = getActiveApiKey()
         if (key.isBlank()) {
             emitState("need_key", 0f, "Connect Google AI Studio key first", 0L)
             return
@@ -249,12 +298,14 @@ class AiraCoreService : Service() {
             emitState("need_mic", 0f, "Allow microphone permission", 0L)
             return
         }
-        if (isLiveActive && ws != null && wsConnected) {
+        if (isLiveActive && ws != null) {
             isMuted = false
             lastActivityMs = System.currentTimeMillis()
-            updateNotification("AIRA Live · Listening")
-            emitState("listening", 0.25f, "", lastLatencyMs)
-            AiraWidgetProvider.refreshAll(this)
+            if (wsConnected) {
+                updateNotification("AIRA Live · Listening")
+                emitState("listening", 0.25f, "", lastLatencyMs)
+                AiraWidgetProvider.refreshAll(this)
+            }
             return
         }
 
@@ -263,7 +314,31 @@ class AiraCoreService : Service() {
         airaSpeaking = false
         lastActivityMs = System.currentTimeMillis()
         startForeground(NOTIF_ID, buildNotification("AIRA Live · Connecting…"))
-        emitState("listening", 0.15f, "Connecting to AIRA…", lastLatencyMs)
+        var bootCaption = "Connecting to AIRA…"
+        if (fromBoot) {
+            val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val greetId = clipCache.pickContextGreetingId(hr)
+            val greetText = clipCache.getGreetingText(greetId)
+            if (shouldSkipSpokenGreeting(fromNotification)) {
+                clipCache.vibrateCue(18L)
+                bootCaption = greetText
+                pendingBootGreetId = null
+            } else {
+                getSharedPreferences("aira_core_secure", MODE_PRIVATE).edit()
+                    .putLong("last_boot_greet_ms", System.currentTimeMillis()).apply()
+                clipCache.vibrateCue(16L)
+                if (clipCache.hasClip(greetId)) {
+                    clipCache.playOrHaptic(greetId)
+                    pendingBootGreetId = null
+                } else {
+                    pendingBootGreetId = greetId
+                }
+                bootCaption = greetText
+            }
+        } else {
+            pendingBootGreetId = null
+        }
+        emitState("listening", 0.15f, bootCaption, lastLatencyMs)
         AiraWidgetProvider.refreshAll(this)
         initAudioPlayer()
         connectWebSocket(key, t0)
@@ -500,6 +575,7 @@ class AiraCoreService : Service() {
             put(decl("toggle_dnd", "Toggle DND/Focus", mapOf("on" to ("BOOLEAN" to "On/off")), listOf("on")))
             put(decl("open_settings_panel", "Open wifi/bluetooth/brightness", mapOf("panel" to ("STRING" to "Panel")), listOf("panel")))
             put(decl("pilot_action", "Screen tap_text/type/scroll_down/scroll_up/back/home/recents/lock_screen/screenshot/read_screen", mapOf("action" to ("STRING" to "Action"), "text" to ("STRING" to "Text")), listOf("action")))
+            put(decl("execute_plan", "Run a multi-step phone plan JSON locally with verification: {steps:[{action,target,expected_result,fallback}]}", mapOf("plan_json" to ("STRING" to "JSON step plan")), listOf("plan_json")))
             put(decl("open_aira_screen", "Open meet3d/world/hub/privacy/study", mapOf("screen" to ("STRING" to "Screen")), listOf("screen")))
         }
         return JSONArray().put(JSONObject().put("functionDeclarations", decls))
@@ -520,7 +596,14 @@ class AiraCoreService : Service() {
             "set_timer" -> ctrl.setTimer(args.optInt("minutes", 25), args.optString("label", "AIRA Focus Timer"))
             "toggle_dnd" -> ctrl.setDnd(args.optBoolean("on", true))
             "open_settings_panel" -> ctrl.openSettingsPanel(args.optString("panel", "wifi"))
-            "pilot_action" -> PilotBridge.runPilotAction(args.optString("action", ""), args.optString("text", ""))
+            "pilot_action" -> {
+                val res = ExecutiveEngine.executeSingle(this, ctrl, args.optString("action", ""), args.optString("text", ""))
+                "${res.status} (Rung ${res.rung}, ${res.durationMs}ms): ${res.message}"
+            }
+            "execute_plan" -> {
+                val res = ExecutiveEngine.executePlanJson(this, ctrl, args.optString("plan_json", "{}"))
+                "${res.status} (Rung ${res.rung}, ${res.stepsDone}/${res.stepsTotal}, ${res.durationMs}ms): ${res.message}"
+            }
             "open_aira_screen" -> {
                 val scr = args.optString("screen", "").lowercase()
                 val trigger = when {
@@ -546,8 +629,13 @@ class AiraCoreService : Service() {
         ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val recentCtx = db.getRecentHistory(4).joinToString(" | ") { "${it.first}: ${it.second}" }
-                val toolHint = " IMPORTANT: Whenever the user asks to open an app, play YouTube/Spotify, search Google, call, WhatsApp, toggle flashlight/DND/volume/Wi-Fi/Bluetooth, set alarm/timer, lock screen, take screenshot, tap/scroll/type, or open 3D/World/Study, ALWAYS call the matching tool immediately and then confirm in 3-5 natural Indian Hinglish words."
-                val sysPrompt = db.buildUnifiedSystemPrompt(getNick()) + toolHint + (if (recentCtx.isNotBlank()) " | Recent: $recentCtx" else "")
+                val toolHint = " IMPORTANT: Whenever the user asks to open an app, play YouTube/Spotify, search Google, call, WhatsApp, toggle flashlight/DND/volume/Wi-Fi/Bluetooth, set alarm/timer, lock screen, take screenshot, tap/scroll/type, or open 3D/World/Study, ALWAYS call the matching tool immediately. STRICT HONESTY RULE: NEVER claim 'ho gaya', 'kar diya', 'tapped', or 'done' unless the tool actually returned success. If a tool returns an error, permission missing, or element not found, tell the user honestly in 1 short Hinglish line what failed and why. After a real success, confirm in 3-5 natural Indian Hinglish words."
+                val gapHint = computeReturnGapHint()
+                val screenHint = if (FeatureFlags.isEnabled(this@AiraCoreService, "screen_awareness") && PilotBridge.isStoreFlavor() && PilotBridge.isPilotRunning()) {
+                    val sc = PilotBridge.getScreenContext()
+                    if (sc.isNotBlank()) " | Screen: $sc" else ""
+                } else ""
+                val sysPrompt = db.buildUnifiedSystemPrompt(getNick()) + toolHint + gapHint + screenHint + (if (recentCtx.isNotBlank()) " | Recent: $recentCtx" else "")
                 val setupObj = JSONObject().apply {
                     put("model", "models/$model")
                     put("generationConfig", JSONObject().apply {
@@ -594,11 +682,15 @@ class AiraCoreService : Service() {
                     CrashGuard.recordError(this@AiraCoreService, "Live WS closed ($code): $reason")
                 }
                 if (isLiveActive) {
-                    if (code == 1007 || code == 1008) {
+                    if (code == 1007 || code == 1008 || code == 1011) {
                         resumptionHandle = ""
                         modelIdx++
+                        if (getBackupApiKey().isNotBlank()) {
+                            useBackupKey = !useBackupKey
+                            emitState("listening", 0.15f, if (useBackupKey) "Switched to Backup API Key…" else "Reconnecting Primary Key…", lastLatencyMs)
+                        }
                     }
-                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getApiKey(), System.currentTimeMillis()) }, 650L)
+                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getActiveApiKey(), System.currentTimeMillis()) }, 650L)
                 }
             }
 
@@ -608,8 +700,11 @@ class AiraCoreService : Service() {
                 if (isLiveActive) {
                     resumptionHandle = ""
                     modelIdx++
-                    emitState("listening", 0.1f, "Reconnecting to AIRA…", lastLatencyMs)
-                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getApiKey(), System.currentTimeMillis()) }, 1200L)
+                    if (getBackupApiKey().isNotBlank()) {
+                        useBackupKey = !useBackupKey
+                    }
+                    emitState("listening", 0.1f, if (useBackupKey) "Switching to Backup Key…" else "Reconnecting to AIRA…", lastLatencyMs)
+                    mainHandler.postDelayed({ if (isLiveActive) connectWebSocket(getActiveApiKey(), System.currentTimeMillis()) }, 1200L)
                 }
             }
         })
@@ -628,6 +723,14 @@ class AiraCoreService : Service() {
             }
             if (msg.has("setupComplete")) {
                 wsConnected = true
+                val gId = pendingBootGreetId
+                pendingBootGreetId = null
+                if (!gId.isNullOrBlank()) {
+                    val gTxt = clipCache.getGreetingText(gId)
+                    mainHandler.postDelayed({
+                        if (wsConnected) sendTextTurn("Greet the user right now in your warm Aoede voice with ONLY this one short line and nothing else: $gTxt")
+                    }, 120L)
+                }
                 val wakeMs = System.currentTimeMillis() - connectStartMs
                 lastLatencyMs = wakeMs
                 Log.i(TAG_LAT, "wake_to_live_ms=$wakeMs")
